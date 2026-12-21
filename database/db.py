@@ -1,0 +1,172 @@
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+from config import DB_PATH
+
+SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+
+
+@contextmanager
+def get_connection():
+    """Open the database, save changes if successful, then close it."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
+def init_db():
+    with get_connection() as conn:
+        conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def add_student(name, course):
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "INSERT INTO students (name, course) VALUES (?, ?)", (name, course)
+        )
+        return cursor.lastrowid
+
+
+def get_student(student_id):
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM students WHERE id = ?", (student_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def add_quiz_result(student_id, topic, score, total, mistakes=()):
+    """mistakes is a list of (question, given_answer, correct_answer)."""
+    with get_connection() as conn:
+        quiz_id = conn.execute(
+            "INSERT INTO quiz_results (student_id, topic, score, total) "
+            "VALUES (?, ?, ?, ?)",
+            (student_id, topic, score, total),
+        ).lastrowid
+        conn.executemany(
+            "INSERT INTO incorrect_answers "
+            "(quiz_id, question, given_answer, correct_answer) "
+            "VALUES (?, ?, ?, ?)",
+            [(quiz_id, *mistake) for mistake in mistakes],
+        )
+        conn.execute(
+            "INSERT INTO topic_performance VALUES (?, ?, 1, ?, ?) "
+            "ON CONFLICT(student_id, topic) DO UPDATE SET "
+            "attempts = attempts + 1, "
+            "correct = correct + excluded.correct, "
+            "total = total + excluded.total",
+            (student_id, topic, score, total),
+        )
+        return quiz_id
+
+
+def get_topic_performance(student_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM topic_performance WHERE student_id = ?", (student_id,)
+        ).fetchall()
+        return [dict(row) for row in rows]
+    
+
+def list_students():
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM students ORDER BY id").fetchall()
+        return [dict(row) for row in rows]
+    
+
+def add_interaction(student_id, role, message):
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT INTO interactions (student_id, role, message) VALUES (?, ?, ?)",
+            (student_id, role, message),
+        )
+
+
+def get_interactions(student_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM interactions WHERE student_id = ? ORDER BY id",
+            (student_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+def get_quiz_history(student_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT topic, score, total, taken_at FROM quiz_results "
+            "WHERE student_id = ? ORDER BY id DESC",
+            (student_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def get_mistakes(student_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT q.topic, q.id AS quiz_id, i.question, i.correct_answer "
+            "FROM incorrect_answers i JOIN quiz_results q ON q.id = i.quiz_id "
+            "WHERE q.student_id = ? ORDER BY i.id DESC",
+            (student_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def save_analysis(student_id, result):
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO analysis_results (student_id, result) "
+            "VALUES (?, ?)",
+            (student_id, result),
+        )
+
+
+def add_task(student_id, title, deadline, minutes):
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT INTO tasks (student_id, title, deadline, minutes) "
+            "VALUES (?, ?, ?, ?)", (student_id, title, deadline, minutes))
+
+
+def get_tasks(student_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT t.*, t.minutes - COALESCE((SELECT SUM(minutes) FROM study_schedules "
+            "WHERE task_id = t.id AND status = 'done'), 0) AS remaining "
+            "FROM tasks t WHERE student_id = ? AND status = 'pending'",
+            (student_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def get_sessions(student_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT s.*, t.title FROM study_schedules s JOIN tasks t ON t.id = s.task_id "
+            "WHERE s.student_id = ? ORDER BY s.start_time", (student_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def replace_planned(student_id, sessions):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM study_schedules WHERE student_id = ? "
+                     "AND status = 'planned'", (student_id,))
+        conn.executemany(
+            "INSERT INTO study_schedules (student_id, task_id, start_time, minutes) "
+            "VALUES (?, ?, ?, ?)",
+            [(student_id, s["task_id"], s["start_time"], s["minutes"]) for s in sessions])
+
+
+def complete_session(session_id):
+    with get_connection() as conn:
+        conn.execute("UPDATE study_schedules SET status = 'done' WHERE id = ?",
+                     (session_id,))
+        conn.execute(
+            "UPDATE tasks SET status = 'done' WHERE id = "
+            "(SELECT task_id FROM study_schedules WHERE id = ?) AND minutes <= "
+            "(SELECT SUM(minutes) FROM study_schedules "
+            "WHERE task_id = tasks.id AND status = 'done')", (session_id,))
