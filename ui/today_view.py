@@ -24,6 +24,8 @@ def show():
             st.error(f"Activity could not be prepared. Try again. ({error})")
             return
 
+    if decision["break_notice"]:
+        st.warning(decision["break_notice"])
     title = decision["action"]
     if decision["topic"]:
         title += f": {decision['topic']}"
@@ -36,7 +38,8 @@ def show():
     if output.get("quiz"):
         st.session_state.quiz = {
             "id": uuid.uuid4().hex, "student": student_id,
-            "topic": decision["topic"], "questions": output["quiz"], "answers": None,
+            "topic": decision["topic"], "questions": output["quiz"],
+            "answers": None, "asked": len(output["quiz"]),
         }
         st.success("Your quiz is ready. Open the Quiz page.")
     elif decision["action"] == "Practice":

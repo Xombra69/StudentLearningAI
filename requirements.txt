@@ -7,3 +7,5 @@ pypdf
 fastembed
 
 google-genai
+
+markdown

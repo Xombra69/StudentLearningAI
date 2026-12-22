@@ -1,4 +1,4 @@
-import sqlite3
+﻿import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -21,6 +21,11 @@ def get_connection():
 
 
 def init_db():
+    create_tables()
+    migrate()
+
+
+def create_tables():
     with get_connection() as conn:
         conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
 
@@ -170,3 +175,71 @@ def complete_session(session_id):
             "(SELECT task_id FROM study_schedules WHERE id = ?) AND minutes <= "
             "(SELECT SUM(minutes) FROM study_schedules "
             "WHERE task_id = tasks.id AND status = 'done')", (session_id,))
+
+
+def save_note(student_id, title, content):
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT INTO saved_notes (student_id, title, content) VALUES (?, ?, ?)",
+            (student_id, title, content))
+
+
+def get_notes(student_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM saved_notes WHERE student_id = ? ORDER BY id DESC",
+            (student_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def delete_note(note_id):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM saved_notes WHERE id = ?", (note_id,))
+
+
+def migrate():
+    """Add columns introduced after the first version."""
+    with get_connection() as conn:
+        columns = [r["name"] for r in conn.execute("PRAGMA table_info(students)")]
+        if "daily_limit" not in columns:
+            conn.execute(
+                "ALTER TABLE students ADD COLUMN daily_limit INTEGER NOT NULL DEFAULT 120")
+        if "avatar" not in columns:
+            conn.execute(
+                "ALTER TABLE students ADD COLUMN avatar TEXT NOT NULL DEFAULT 'fox'")
+
+
+def set_avatar(student_id, avatar):
+    with get_connection() as conn:
+        conn.execute("UPDATE students SET avatar = ? WHERE id = ?",
+                     (avatar, student_id))
+
+
+def complete_task(task_id):
+    """Mark a task done and drop its remaining planned sessions."""
+    with get_connection() as conn:
+        conn.execute("UPDATE tasks SET status = 'done' WHERE id = ?", (task_id,))
+        conn.execute("DELETE FROM study_schedules WHERE task_id = ? "
+                     "AND status = 'planned'", (task_id,))
+
+
+def add_asked_questions(student_id, topic, questions):
+    with get_connection() as conn:
+        conn.executemany(
+            "INSERT INTO asked_questions (student_id, topic, question) VALUES (?, ?, ?)",
+            [(student_id, topic, q) for q in questions])
+
+
+def get_asked_questions(student_id, topic, limit=60):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT question FROM asked_questions WHERE student_id = ? "
+            "AND lower(topic) = lower(?) ORDER BY id DESC LIMIT ?",
+            (student_id, topic, limit)).fetchall()
+        return [row["question"] for row in rows]
+
+
+def set_daily_limit(student_id, minutes):
+    with get_connection() as conn:
+        conn.execute("UPDATE students SET daily_limit = ? WHERE id = ?",
+                     (minutes, student_id))

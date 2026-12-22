@@ -6,13 +6,13 @@ from config import GEMINI_API_KEY, GEMINI_MODEL
 BACKUP_MODEL = "gemini-3.8-flash"
 
 
-def ask_llm(prompt):
-    """Try the main model, then the backup. Give up after 30 seconds each."""
+def ask_llm(prompt, timeout=30):
+    """Try the main model, then the backup. Give up after `timeout` seconds each."""
     settings = types.GenerateContentConfig(
         thinking_config=types.ThinkingConfig(thinking_level="low")
     )
     options = types.HttpOptions(
-        timeout=30_000, retry_options=types.HttpRetryOptions(attempts=1)
+        timeout=timeout * 1000, retry_options=types.HttpRetryOptions(attempts=1)
     )
     with genai.Client(api_key=GEMINI_API_KEY, http_options=options) as client:
         for model in (GEMINI_MODEL, BACKUP_MODEL):

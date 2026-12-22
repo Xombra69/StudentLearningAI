@@ -1,4 +1,4 @@
-import tempfile
+﻿import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -7,7 +7,7 @@ from coordinator import coordinator
 from database import db
 
 retrieval_agent.answer = lambda question: {"answer": "retrieval", "sources": []}
-quiz_agent.generate_quiz = lambda topic, count: [f"quiz {count}"]
+quiz_agent.generate_quiz = lambda topic, count, student_id=None: [f"quiz {count}"]
 now = datetime(2030, 1, 1, 17, 0)
 
 
@@ -15,7 +15,7 @@ def step(sid, minutes):
     decision = coordinator.plan(sid, minutes, now, lambda topic: "notes")
     output = coordinator.run(sid, decision)
     called = output.get("answer") or output.get("quiz") or "none"
-    print(decision["action"], "->", called)
+    print(decision["action"], "->", called, "| break notice:", bool(decision["break_notice"]))
 
 
 with tempfile.TemporaryDirectory() as folder:
@@ -37,4 +37,3 @@ with tempfile.TemporaryDirectory() as folder:
                               "start_time": "2030-01-01T10:00"}])
     db.complete_session(db.get_sessions(sid)[0]["id"])
     step(sid, 30)
-    

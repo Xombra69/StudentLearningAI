@@ -1,42 +1,59 @@
 import streamlit as st
 
 from database import db
-from ui import (chat_view, library_view, planner_view, profile_view,
-                progress_view, quiz_view, today_view)
+from ui import (chat_view, library_view, notes_view, planner_view,
+                profile_view, progress_view, quiz_view, today_view)
 
 st.set_page_config(page_title="Student Learning Assistant", page_icon="🎓",
                    layout="wide")
 db.init_db()
+db.migrate()
 
 st.markdown("""
 <style>
-[data-testid="stSidebar"] {background: linear-gradient(180deg, #BBDEFB, #E3F2FD);}
+.stApp {background: radial-gradient(1200px 600px at 10% -10%, #16224A 0%, #0B1020 55%);}
+[data-testid="stToolbar"] {display: none;}
+[data-testid="stSidebar"] {background: #0E1426; border-right: 1px solid #1F2A47;}
 [data-testid="stSidebarNavLink"] {padding: 0.7rem 1rem; margin: 0.2rem 0;
-    border-radius: 12px; background: white; transition: transform 0.2s;}
-[data-testid="stSidebarNavLink"]:hover {transform: translateX(6px);}
-[data-testid="stSidebarNavLink"] span {font-size: 1.15rem; font-weight: 600;}
-.stButton button, .stFormSubmitButton button {border-radius: 12px;
-    padding: 0.6rem 1.6rem; border: 2px solid #1565C0; transition: transform 0.2s;}
-.stButton button:hover, .stFormSubmitButton button:hover {transform: scale(1.05);}
-[data-testid="stForm"] {border-radius: 16px; box-shadow: 0 4px 16px #1565C025;}
-[data-testid="stRadio"] label {padding: 0.3rem 0;}
+    border-radius: 14px; transition: transform 0.2s, background 0.2s;}
+[data-testid="stSidebarNavLink"]:hover {background: #1B2646; transform: translateX(6px);}
+[data-testid="stSidebarNavLink"][aria-current="page"]
+    {background: linear-gradient(90deg, #2B4FA8, #3B6FE0);}
+[data-testid="stSidebarNavLink"] span {font-size: 1.1rem; font-weight: 600;}
+.stButton button, .stFormSubmitButton button, .stDownloadButton button {
+    border-radius: 14px; padding: 0.6rem 1.6rem; border: 1px solid #2A3A66;
+    background: #161F38; transition: transform 0.2s, box-shadow 0.2s;}
+.stButton button:hover, .stFormSubmitButton button:hover, .stDownloadButton button:hover {
+    transform: scale(1.04); box-shadow: 0 6px 20px #4C8DFF40; border-color: #4C8DFF;}
+[data-testid^="stBaseButton-primary"] {
+    background: linear-gradient(135deg, #3B6FE0, #7B5CFF) !important; border: none !important;}
+[data-testid="stForm"] {border-radius: 18px; border: 1px solid #243158;
+    box-shadow: 0 6px 24px #00000050;}
+[data-testid="stExpander"] {border-radius: 14px; border: 1px solid #243158;}
 </style>
 """, unsafe_allow_html=True)
 
+profile_view.pick_default()
+if "student_id" not in st.session_state:
+    profile_view.show_welcome()
+    st.stop()
+
+profile_view.show_bubble()
+
 items = [
-    (today_view, "Today", "today"), (profile_view, "Profile", "person"),
-    (library_view, "Library", "library_books"), (chat_view, "Chat", "chat"),
+    (today_view, "Today", "today"), (library_view, "Library", "library_books"),
+    (notes_view, "Notes", "edit_note"), (chat_view, "Chat", "chat"),
     (quiz_view, "Quiz", "quiz"), (progress_view, "Progress", "trending_up"),
     (planner_view, "Planner", "calendar_month"),
 ]
-page = st.navigation([
-    st.Page(view.show, title=title, icon=f":material/{icon}:", url_path=title.lower())
+pages = {
+    title: st.Page(view.show, title=title, icon=f":material/{icon}:",
+                   url_path=title.lower())
     for view, title, icon in items
-])
+}
+st.session_state.nav_pages = pages
+page = st.navigation(list(pages.values()))
 page.run()
 
-if "student_id" in st.session_state:
-    student = db.get_student(st.session_state.student_id)
-    st.sidebar.success(f"Active: {student['name']}")
-    with st.sidebar:
-        planner_view.show_reminders(student["id"])
+with st.sidebar:
+    planner_view.show_reminders(st.session_state.student_id)

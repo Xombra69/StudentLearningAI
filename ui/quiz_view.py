@@ -13,11 +13,17 @@ def show():
         st.warning("Create or select a student on the Profile page first.")
         return
 
-    topic = st.text_input("Topic", placeholder="Semantic Web")
-    if st.button("Generate quiz") and topic.strip():
+    prefill = st.session_state.pop("quiz_prefill", None)
+    if prefill:
+        st.session_state["quiz_topic"] = prefill
+    topic = st.text_input("Topic", placeholder="Semantic Web", key="quiz_topic")
+    count = st.radio("Number of questions", [5, 10, 15], horizontal=True,
+                     key="quiz_count")
+
+    if (st.button("Generate quiz") or prefill) and topic.strip():
         try:
-            with st.spinner("Writing questions..."):
-                questions = quiz_agent.generate_quiz(topic.strip())
+            with st.spinner(f"Writing {count} questions..."):
+                questions = quiz_agent.generate_quiz(topic.strip(), count, student_id)
         except Exception as error:
             st.error(f"Could not create a quiz. Try again. ({error})")
             return
@@ -25,13 +31,17 @@ def show():
             st.warning("No questions could be made. Try another topic.")
             return
         st.session_state.quiz = {
-            "id": uuid.uuid4().hex, "student": student_id,
-            "topic": topic.strip(), "questions": questions, "answers": None,
+            "id": uuid.uuid4().hex, "student": student_id, "topic": topic.strip(),
+            "questions": questions, "answers": None, "asked": count,
         }
 
     quiz = st.session_state.get("quiz")
     if quiz and quiz["student"] == student_id:
         questions = quiz["questions"]
+        if len(questions) < quiz["asked"]:
+            st.info(f"Only {len(questions)} new questions could be made from your "
+                    "notes on this topic. Add more material on the Library page "
+                    "for more.")
         with st.form(quiz["id"]):
             answers = [
                 st.radio(f"{n}. {q['question']}", q["options"], index=None,

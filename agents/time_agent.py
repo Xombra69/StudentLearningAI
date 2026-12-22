@@ -7,6 +7,12 @@ MAX_DAILY = 240
 DAY_END = time(22, 0)
 
 
+def minutes_today(sessions, now):
+    """Minutes of study already marked done today."""
+    return sum(s["minutes"] for s in sessions
+               if s["status"] == "done" and s["start_time"][:10] == now.date().isoformat())
+
+
 def build_schedule(tasks, now, start, daily_limit, done_today=0):
     daily_limit = min(daily_limit, MAX_DAILY)
     queue = sorted(tasks, key=lambda t: t["deadline"])
@@ -41,17 +47,19 @@ def build_schedule(tasks, now, start, daily_limit, done_today=0):
 
 def replan(student_id, start, daily_limit, now=None):
     now = now or datetime.now()
-    done_today = sum(
-        s["minutes"] for s in db.get_sessions(student_id)
-        if s["status"] == "done" and s["start_time"][:10] == now.date().isoformat())
+    done_today = minutes_today(db.get_sessions(student_id), now)
     sessions, unscheduled = build_schedule(
         db.get_tasks(student_id), now, start, daily_limit, done_today)
     db.replace_planned(student_id, sessions)
     return unscheduled
 
 
-def reminders(tasks, sessions, now):
+def reminders(tasks, sessions, now, daily_limit=None):
     messages = []
+    studied = minutes_today(sessions, now)
+    if daily_limit and studied >= daily_limit:
+        messages.append(f"You studied {studied} min today (limit {daily_limit}). "
+                        "Take a break!")
     for t in tasks:
         days = (date.fromisoformat(t["deadline"]) - now.date()).days
         if days < 0:
