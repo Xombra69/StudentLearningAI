@@ -130,7 +130,9 @@ def file_name(title):
 
 
 def show():
-    st.header("📝 Study Notes")
+    st.header(":material/edit_note: Study Notes")
+    st.caption("Turn your study material into clear notes. Select text to highlight "
+               "or underline it.")
     student_id = st.session_state.get("student_id")
     files = sorted(p.name for p in KNOWLEDGE_DIR.iterdir() if p.suffix.lower() in TYPES)
 
@@ -146,6 +148,8 @@ def show():
 
     if not files:
         st.info("Add study material on the Library page first.")
+        st.page_link(st.session_state.nav_pages["Library"], label="Go to Library",
+                     icon=":material/arrow_forward:")
     else:
         chosen = st.multiselect("Choose material", files, key="notes_files")
         topic = st.text_input("Focus on one topic (optional)",

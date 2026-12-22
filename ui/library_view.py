@@ -6,6 +6,7 @@ from rag.ingest import KNOWLEDGE_DIR, load_pages
 from rag.retriever import build_index
 
 TYPES = ["pdf", "docx", "txt", "md"]
+ICONS = {"pdf": "📕", "docx": "📘", "txt": "📄", "md": "📝"}
 
 
 def add_file(name, data):
@@ -24,7 +25,8 @@ def add_file(name, data):
 
 
 def show():
-    st.header("📚 My Library")
+    st.header(":material/library_books: My Library")
+    st.caption("Everything you add here is used by Notes, Chat and Quiz.")
     upload_tab, paste_tab = st.tabs(["⬆️ Upload files", "📝 Paste notes"])
     new_files = []
 
@@ -49,16 +51,22 @@ def show():
             ok, message = add_file(name, data)
         (st.success if ok else st.error)(message)
 
-    names = sorted(p.name for p in KNOWLEDGE_DIR.iterdir()
-                   if p.suffix.lower().lstrip(".") in TYPES)
-    st.subheader(f"In your library: {len(names)}")
-    for name in names:
+    paths = sorted((p for p in KNOWLEDGE_DIR.iterdir()
+                    if p.suffix.lower().lstrip(".") in TYPES), key=lambda p: p.name)
+    st.subheader(f"In your library: {len(paths)}")
+    if not paths:
+        st.info("Your library is empty. Upload a file or paste notes above to get started.")
+    for path in paths:
         with st.container(border=True):
-            st.write("📄 " + name)
-
-    if len(names) > 1:
-        chosen = st.selectbox("Remove a file", names, index=None)
-        if st.button("Remove") and chosen:
-            (KNOWLEDGE_DIR / chosen).unlink()
-            build_index()
-            st.rerun()
+            left, right = st.columns([8, 1], vertical_alignment="center")
+            kind = path.suffix.lower().lstrip(".")
+            left.markdown(f"{ICONS[kind]} **{path.name}**  \n"
+                          f":gray[{kind.upper()} · {max(1, round(path.stat().st_size / 1024))} KB]")
+            if len(paths) == 1:
+                continue  # the search index needs at least one file
+            with right.popover("", icon=":material/delete:", help="Remove"):
+                st.write(f"Remove **{path.name}** from your library?")
+                if st.button("Remove", type="primary", key=f"rm-{path.name}"):
+                    path.unlink()
+                    build_index()
+                    st.rerun()

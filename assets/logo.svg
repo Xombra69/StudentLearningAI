@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="40" viewBox="0 0 240 40">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3B6FE0"/>
+      <stop offset="1" stop-color="#7B5CFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#g)"/>
+  <path d="M20 10 L34 16.5 L20 23 L6 16.5 Z" fill="#fff"/>
+  <path d="M12 20.2 V26 C12 28.4 15.6 30.5 20 30.5 C24.4 30.5 28 28.4 28 26 V20.2 L20 24 Z" fill="#fff" opacity=".85"/>
+  <path d="M32.5 17.5 V25" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+  <text x="52" y="27" font-family="Source Sans Pro, Segoe UI, sans-serif" font-size="21"
+        font-weight="700" fill="#E8EEF9">Study Assistant</text>
+</svg>

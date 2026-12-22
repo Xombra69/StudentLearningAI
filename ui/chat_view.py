@@ -5,17 +5,20 @@ from database import db
 
 
 def show():
-    st.header("Ask your notes")
-    student_id = st.session_state.get("student_id")
-    if student_id is None:
-        st.warning("Create or select a student on the Profile page first.")
-        return
+    st.header(":material/chat: Ask your notes")
+    st.caption("Answers come only from the material in your Library.")
+    student_id = st.session_state.student_id
 
-    for item in db.get_interactions(student_id):
+    history = db.get_interactions(student_id)
+    if not history:
+        with st.chat_message("assistant"):
+            st.markdown("Hi! Ask me anything about your study material, for example "
+                        "*What is RDF?* or *Explain SPARQL queries*.")
+    for item in history:
         with st.chat_message(item["role"]):
             st.markdown(item["message"])
 
-    question = st.chat_input("Ask a question")
+    question = st.chat_input("Ask a question about your notes")
     if question:
         with st.chat_message("user"):
             st.markdown(question)

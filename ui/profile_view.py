@@ -56,7 +56,7 @@ def create_form(key):
         avatar = st.radio("Profile picture", list(AVATARS),
                           format_func=AVATARS.get, horizontal=True,
                           key=key + "_avatar")
-        submitted = st.form_submit_button("Create profile")
+        submitted = st.form_submit_button("Create profile", type="primary")
     if submitted:
         if name.strip() and course.strip():
             new_id = db.add_student(name.strip(), course.strip())
@@ -68,9 +68,17 @@ def create_form(key):
 
 
 def show_welcome():
-    st.title("🎓 Welcome")
-    st.write("Create your profile to get started.")
-    create_form("welcome_form")
+    _, middle, _ = st.columns([1, 4, 1])
+    with middle:
+        st.title("🎓 Student Learning Assistant")
+        st.markdown(
+            "Your AI study partner. Add your notes, then:\n"
+            "- 📝 get clear **study notes** written from them\n"
+            "- 💬 **ask questions** and get answers from your own material\n"
+            "- 🎯 take **quizzes** that find your weak topics\n"
+            "- 📅 get a **study plan** that fits your deadlines and daily limit")
+        st.subheader("Create your profile to get started")
+        create_form("welcome_form")
 
 
 def show_bubble():

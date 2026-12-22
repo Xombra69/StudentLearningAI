@@ -29,69 +29,100 @@ def show_reminders(student_id):
             st.warning(message)
 
 
-def show():
-    st.header("Study Planner")
-    student_id = st.session_state.get("student_id")
-    if student_id is None:
-        st.warning("Create or select a student on the Profile page first.")
-        return
+def due_badge(deadline):
+    days = (date.fromisoformat(deadline) - date.today()).days
+    if days < 0:
+        return f":red-badge[Overdue by {-days} day{'s' * (days != -1)}]"
+    if days == 0:
+        return ":orange-badge[Due today]"
+    color = "orange" if days <= 2 else "gray"
+    return f":{color}-badge[Due in {days} day{'s' * (days != 1)}]"
 
-    limit = db.get_student(student_id).get("daily_limit") or 120
-    studied = time_agent.minutes_today(db.get_sessions(student_id), datetime.now())
-    st.caption(f"Today: {studied} of {limit} minutes studied. "
-               "Change your daily limit in your profile (top right).")
-    if studied >= limit:
-        st.warning("You have reached your daily limit. Take a break! "
-                   "You can still carry on if you want to.")
 
-    with st.form("task", clear_on_submit=True):
-        title = st.text_input("Task")
-        deadline = st.date_input("Deadline", min_value=date.today())
-        minutes = st.number_input("Minutes needed", 10, 600, 60)
-        if st.form_submit_button("Add task") and title.strip():
-            db.add_task(student_id, title.strip(), deadline.isoformat(), int(minutes))
-            st.success("Task added. Now update the schedule.")
-
+def show_tasks(student_id):
     tasks = db.get_tasks(student_id)
-    if tasks:
-        st.subheader("Your tasks")
-        for task in sorted(tasks, key=lambda t: t["deadline"]):
-            overdue = date.fromisoformat(task["deadline"]) < date.today()
-            c1, c2 = st.columns([6, 2], vertical_alignment="center")
-            flag = "🔴 Overdue" if overdue else "Due"
-            c1.markdown(f"**{task['title']}**  \n{flag} {task['deadline']} "
-                        f"· {task['remaining']} min left")
-            if c2.button("✅ Mark task done", key=f"task{task['id']}"):
+    if not tasks:
+        return
+    st.subheader("Your tasks")
+    for task in sorted(tasks, key=lambda t: t["deadline"]):
+        with st.container(border=True):
+            c1, c2 = st.columns([4, 1], vertical_alignment="center")
+            c1.markdown(f"**{task['title']}** &nbsp; {due_badge(task['deadline'])}  \n"
+                        f":gray[{task['deadline']} · {task['remaining']} min left]")
+            if c2.button("Done", icon=":material/check:", key=f"task{task['id']}",
+                         help="Mark the whole task as done"):
                 db.complete_task(task["id"])
                 st.rerun()
 
-    start = st.time_input("Start at", time(18, 0))
-    if st.button("Build / update schedule"):
-        unscheduled = time_agent.replan(student_id, start, limit)
-        for name, left in unscheduled.items():
-            st.error(f"{name}: {left} minutes don't fit. "
-                     "Extend the deadline or reduce the work.")
 
+def show_sessions(student_id):
     planned = [s for s in db.get_sessions(student_id) if s["status"] == "planned"]
     if not planned:
-        st.info("No sessions planned.")
+        st.info("No sessions planned yet. Add a task, then build your schedule.")
         return
 
     st.subheader("Planned sessions")
     now = datetime.now()
     missed_count = 0
+    day = box = None
     for s in planned:
         begin = datetime.fromisoformat(s["start_time"])
+        if begin.date() != day:
+            day = begin.date()
+            box = st.container(border=True)
+            box.markdown(f"**{'Today' if day == now.date() else f'{day:%A, %d %b}'}**")
         missed = begin + timedelta(minutes=s["minutes"]) < now
-        c1, c2, c3 = st.columns([5, 2, 2], vertical_alignment="center")
-        c1.markdown(f"**{begin:%d %b, %H:%M}** · {s['title']}")
-        c2.write(f"{s['minutes']} min")
+        c1, c2, c3 = box.columns([5, 2, 2], vertical_alignment="center")
+        c1.markdown(f"**{begin:%H:%M}** · {s['title']}")
+        c2.markdown(f":gray[{s['minutes']} min]")
         if missed:
             missed_count += 1
-            c3.markdown("🔴 **Missed**")
-        elif c3.button("✅ Mark done", key=f"done{s['id']}"):
+            c3.markdown(":red-badge[Missed]")
+        elif c3.button("Mark done", icon=":material/check:", key=f"done{s['id']}"):
             db.complete_session(s["id"])
             st.rerun()
     if missed_count:
         st.warning(f"{missed_count} missed session(s). "
                    "Click Build / update schedule to move them to a new time.")
+
+
+def show():
+    st.header(":material/calendar_month: Study Planner")
+    st.caption("Add your deadlines and I will build a timetable of 25-minute sessions "
+               "with breaks, inside your daily limit.")
+    student_id = st.session_state.student_id
+
+    limit = db.get_student(student_id).get("daily_limit") or 120
+    studied = time_agent.minutes_today(db.get_sessions(student_id), datetime.now())
+    st.progress(min(studied / limit, 1.0),
+                text=f"Today: {studied} of {limit} minutes studied")
+    st.caption("Change your daily limit in your profile (top right).")
+    if studied >= limit:
+        st.warning("You have reached your daily limit. Take a break! "
+                   "You can still carry on if you want to.", icon="☕")
+
+    with st.form("task", clear_on_submit=True):
+        st.markdown("**Add a task**")
+        c1, c2, c3 = st.columns([3, 2, 2])
+        title = c1.text_input("Task", placeholder="e.g. Revise SPARQL")
+        deadline = c2.date_input("Deadline", min_value=date.today())
+        minutes = c3.number_input("Minutes needed", 10, 600, 60, step=10)
+        if st.form_submit_button("Add task", icon=":material/add:", type="primary"):
+            if title.strip():
+                db.add_task(student_id, title.strip(), deadline.isoformat(), int(minutes))
+                st.success("Task added. Now update the schedule.")
+            else:
+                st.error("Enter a task name.")
+
+    show_tasks(student_id)
+
+    with st.container(border=True):
+        c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
+        start = c1.time_input("Start at", time(18, 0))
+        if c2.button("Build / update schedule", icon=":material/event_repeat:"):
+            unscheduled = time_agent.replan(student_id, start, limit)
+            for name, left in unscheduled.items():
+                st.error(f"{name}: {left} minutes don't fit. "
+                         "Extend the deadline or reduce the work.")
+
+    show_sessions(student_id)

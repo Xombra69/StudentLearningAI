@@ -1,18 +1,26 @@
 import streamlit as st
 
+from config import BASE_DIR
 from database import db
+from rag.ingest import KNOWLEDGE_DIR
 from ui import (chat_view, library_view, notes_view, planner_view,
                 profile_view, progress_view, quiz_view, today_view)
 
 st.set_page_config(page_title="Student Learning Assistant", page_icon="🎓",
                    layout="wide")
+KNOWLEDGE_DIR.mkdir(parents=True, exist_ok=True)  # data/ is not in git
 db.init_db()
-db.migrate()
+st.logo(str(BASE_DIR / "assets" / "logo.svg"), size="large")
 
 st.markdown("""
 <style>
-.stApp {background: radial-gradient(1200px 600px at 10% -10%, #16224A 0%, #0B1020 55%);}
+.stApp {--bg: radial-gradient(1200px 600px at 10% -10%, #16224A 0%, #0B1020 55%) fixed;
+    background: var(--bg);}
 [data-testid="stToolbar"] {display: none;}
+[data-testid="stHeader"] {background: var(--bg);}
+[data-testid="stMainBlockContainer"] {padding-top: 3.5rem;}
+[data-testid="stCaptionContainer"] {margin-top: -0.6rem;}
+[data-testid="stMetric"] {background: #111833;}
 [data-testid="stSidebar"] {background: #0E1426; border-right: 1px solid #1F2A47;}
 [data-testid="stSidebarNavLink"] {padding: 0.7rem 1rem; margin: 0.2rem 0;
     border-radius: 14px; transition: transform 0.2s, background 0.2s;}
@@ -27,9 +35,7 @@ st.markdown("""
     transform: scale(1.04); box-shadow: 0 6px 20px #4C8DFF40; border-color: #4C8DFF;}
 [data-testid^="stBaseButton-primary"] {
     background: linear-gradient(135deg, #3B6FE0, #7B5CFF) !important; border: none !important;}
-[data-testid="stForm"] {border-radius: 18px; border: 1px solid #243158;
-    box-shadow: 0 6px 24px #00000050;}
-[data-testid="stExpander"] {border-radius: 14px; border: 1px solid #243158;}
+[data-testid="stForm"] {border-radius: 18px; box-shadow: 0 6px 24px #00000050;}
 </style>
 """, unsafe_allow_html=True)
 
