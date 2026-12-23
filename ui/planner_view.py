@@ -73,7 +73,8 @@ def show_sessions(student_id):
             box.markdown(f"**{'Today' if day == now.date() else f'{day:%A, %d %b}'}**")
         missed = begin + timedelta(minutes=s["minutes"]) < now
         c1, c2, c3 = box.columns([5, 2, 2], vertical_alignment="center")
-        c1.markdown(f"**{begin:%H:%M}** · {s['title']}")
+        topic = f"  \n:gray[{s['topic']}]" if s.get("topic") else ""
+        c1.markdown(f"**{begin:%H:%M}** · {s['title']}{topic}")
         c2.markdown(f":gray[{s['minutes']} min]")
         if missed:
             missed_count += 1
@@ -116,13 +117,24 @@ def show():
 
     show_tasks(student_id)
 
+    pending = db.get_tasks(student_id)
+    titles = {t["id"]: t["title"] for t in pending}
     with st.container(border=True):
+        chosen = st.multiselect(
+            "Tasks to schedule", list(titles), default=list(titles),
+            format_func=titles.get, placeholder="Add a task first",
+            help="Tasks you leave out keep their existing sessions.")
         c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
         start = c1.time_input("Start at", time(18, 0))
         if c2.button("Build / update schedule", icon=":material/event_repeat:"):
-            unscheduled = time_agent.replan(student_id, start, limit)
-            for name, left in unscheduled.items():
-                st.error(f"{name}: {left} minutes don't fit. "
-                         "Extend the deadline or reduce the work.")
+            if not chosen:
+                st.error("Choose at least one task to schedule.")
+            else:
+                with st.spinner("Planning your sessions and their topics..."):
+                    unscheduled = time_agent.replan(
+                        student_id, start, limit, task_ids=set(chosen))
+                for name, left in unscheduled.items():
+                    st.error(f"{name}: {left} minutes don't fit. "
+                             "Extend the deadline or reduce the work.")
 
     show_sessions(student_id)

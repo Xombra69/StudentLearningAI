@@ -199,6 +199,7 @@ def delete_note(note_id):
 
 def migrate():
     """Add columns introduced after the first version."""
+    add_topic_columns()
     with get_connection() as conn:
         columns = [r["name"] for r in conn.execute("PRAGMA table_info(students)")]
         if "daily_limit" not in columns:
@@ -243,3 +244,42 @@ def set_daily_limit(student_id, minutes):
     with get_connection() as conn:
         conn.execute("UPDATE students SET daily_limit = ? WHERE id = ?",
                      (minutes, student_id))
+
+
+def get_all_tasks(student_id):
+    """Every task, finished or not, with the minutes already studied."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT t.*, COALESCE((SELECT SUM(minutes) FROM study_schedules "
+            "WHERE task_id = t.id AND status = 'done'), 0) AS done_minutes "
+            "FROM tasks t WHERE student_id = ? ORDER BY t.deadline, t.id",
+            (student_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def add_topic_columns():
+    """Columns that hold the topic of each study session."""
+    with get_connection() as conn:
+        for table, column in (("tasks", "topics"), ("study_schedules", "topic")):
+            existing = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
+            if column not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+
+
+def set_task_topics(task_id, topics_json):
+    with get_connection() as conn:
+        conn.execute("UPDATE tasks SET topics = ? WHERE id = ?", (topics_json, task_id))
+
+
+def replace_planned_for(student_id, task_ids, sessions):
+    """Replace the planned sessions of the given tasks only."""
+    with get_connection() as conn:
+        conn.executemany(
+            "DELETE FROM study_schedules WHERE student_id = ? AND task_id = ? "
+            "AND status = 'planned'",
+            [(student_id, task_id) for task_id in task_ids])
+        conn.executemany(
+            "INSERT INTO study_schedules (student_id, task_id, start_time, minutes, topic) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [(student_id, s["task_id"], s["start_time"], s["minutes"], s.get("topic"))
+             for s in sessions])

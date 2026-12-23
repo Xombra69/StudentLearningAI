@@ -16,7 +16,9 @@ st.markdown("""
 <style>
 .stApp {--bg: radial-gradient(1200px 600px at 10% -10%, #16224A 0%, #0B1020 55%) fixed;
     background: var(--bg);}
-[data-testid="stToolbar"] {display: none;}
+[data-testid="stToolbar"] {visibility: hidden;}
+[data-testid="stExpandSidebarButton"], [data-testid="stHeaderLogoContainer"] {visibility: visible;}
+[data-testid="stExpandSidebarButton"] {background: #1B2646; border-radius: 12px;}
 [data-testid="stHeader"] {background: var(--bg);}
 [data-testid="stMainBlockContainer"] {padding-top: 3.5rem;}
 [data-testid="stCaptionContainer"] {margin-top: -0.6rem;}

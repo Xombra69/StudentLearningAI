@@ -1,4 +1,4 @@
-import tempfile
+﻿import tempfile
 from datetime import datetime, time
 from pathlib import Path
 
@@ -24,7 +24,8 @@ with tempfile.TemporaryDirectory() as folder:
     db.init_db()
     sid = db.add_student("Test", "BSc")
     db.add_task(sid, "C", "2030-01-02", 50)
-    time_agent.replan(sid, time(18, 0), 60, now)
+    time_agent.replan(sid, time(18, 0), 60, now,
+                      topic_maker=lambda title, count: ['x'] * count)
     for s in db.get_sessions(sid):
         db.complete_session(s["id"])
     print("Pending tasks:", len(db.get_tasks(sid)))
