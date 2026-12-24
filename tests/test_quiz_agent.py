@@ -10,7 +10,7 @@ script = []      # each entry: list of question texts the fake AI returns
 prompts = []
 
 
-def fake_search(topic, top_k=3):
+def fake_search(student_id, topic, top_k=3, subject_id=None):
     return [{"text": f"PASSAGE-{i}", "score": 0.80 - i * 0.002} for i in range(30)]
 
 
@@ -21,7 +21,6 @@ def fake_ai(prompt, timeout=30):
                         "answer": "A", "explanation": "Because."} for t in texts])
 
 
-quiz_agent.retriever.INDEX_PATH = Path(__file__)       # pretend the index exists
 quiz_agent.retriever.search = fake_search
 quiz_agent.ask_llm = fake_ai
 

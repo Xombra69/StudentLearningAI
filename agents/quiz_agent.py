@@ -25,11 +25,9 @@ def is_valid(q):
             and q["answer"] in q["options"])
 
 
-def pick_passages(topic, count):
+def pick_passages(student_id, topic, count, subject_id=None):
     """A different random selection of relevant passages each time."""
-    if not retriever.INDEX_PATH.exists():
-        retriever.build_index()
-    found = retriever.search(topic, top_k=60)
+    found = retriever.search(student_id, topic, top_k=60, subject_id=subject_id)
     if not found:
         return []
     best = found[0]["score"]
@@ -58,11 +56,13 @@ def ask_for_questions(topic, wanted, passages, avoid):
     return json.loads(reply[reply.find("["):reply.rfind("]") + 1])
 
 
-def generate_quiz(topic, count=5, student_id=None):
-    avoid = db.get_asked_questions(student_id, topic) if student_id else []
+def generate_quiz(topic, count, student_id, subject_id=None):
+    avoid = db.get_asked_questions(student_id, topic)
     questions = []
     for attempt in range(2):
-        passages = pick_passages(topic, count)
+        passages = pick_passages(student_id, topic, count, subject_id)
+        if not passages:
+            break
         seen = avoid + [q["question"] for q in questions]
         items = ask_for_questions(topic, count - len(questions) + 2, passages, seen)
         if not items:
@@ -75,7 +75,7 @@ def generate_quiz(topic, count=5, student_id=None):
         if len(questions) >= count:
             break
     questions = questions[:count]
-    if student_id and questions:
+    if questions:
         db.add_asked_questions(student_id, topic.strip(), [q["question"] for q in questions])
     return questions
 

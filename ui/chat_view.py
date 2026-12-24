@@ -9,7 +9,14 @@ def show():
     st.caption("Answers come only from the material in your Library.")
     student_id = st.session_state.student_id
 
-    style = st.segmented_control(
+    subjects = {s["id"]: s["name"] for s in db.list_subjects(student_id)}
+    if st.session_state.get("chat_subject") not in subjects:
+        st.session_state.pop("chat_subject", None)       # all subjects
+    left, right = st.columns([3, 2], vertical_alignment="bottom")
+    subject_id = left.selectbox(
+        "Subject", [None, *subjects], key="chat_subject",
+        format_func=lambda i: "All subjects" if i is None else subjects[i])
+    style = right.segmented_control(
         "Answer style", ["Brief", "Detailed"], default="Detailed", required=True,
         key="chat_style", help="Detailed answers explain step by step with examples.")
 
@@ -27,7 +34,8 @@ def show():
         with st.chat_message("user"):
             st.markdown(question)
         with st.spinner("Searching your notes..."):
-            result = retrieval_agent.answer(question, detailed=style == "Detailed")
+            result = retrieval_agent.answer(
+                student_id, question, detailed=style == "Detailed", subject_id=subject_id)
         reply = result["answer"]
         if result["sources"]:
             reply += "\n\n*Material searched: " + ", ".join(result["sources"]) + "*"

@@ -8,7 +8,8 @@ from agents import topic_planner
 from database import db
 
 # Stand-in for the AI, so this test is free and instant
-topic_planner.topics_for = lambda title, count: [f"{title} topic {n}" for n in range(1, count + 1)]
+topic_planner.topics_for = lambda title, count, student_id, subject_id=None: [
+    f"{title} topic {n}" for n in range(1, count + 1)]
 
 
 def page():

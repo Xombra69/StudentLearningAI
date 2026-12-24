@@ -64,7 +64,7 @@ def build_schedule(tasks, now, start, daily_limit, done_today=0, fixed=()):
     return sessions, unscheduled
 
 
-def assign_topics(tasks, sessions, existing, topic_maker=None):
+def assign_topics(tasks, sessions, existing, topic_maker=None, student_id=None):
     """Give every new session the next unused topic of its task."""
     for task in tasks:
         mine = [s for s in sessions if s["task_id"] == task["id"]]
@@ -73,7 +73,10 @@ def assign_topics(tasks, sessions, existing, topic_maker=None):
         topics = json.loads(task["topics"]) if task.get("topics") else []
         if not topics:
             if topic_maker is None:
-                from agents.topic_planner import topics_for as topic_maker
+                from agents.topic_planner import topics_for
+
+                def topic_maker(title, count):
+                    return topics_for(title, count, student_id)
             topics = topic_maker(task["title"], max(1, math.ceil(task["minutes"] / SESSION)))
             db.set_task_topics(task["id"], json.dumps(topics))
         finished = sum(1 for s in existing
@@ -99,7 +102,7 @@ def replan(student_id, start, daily_limit, now=None, task_ids=None, topic_maker=
             fixed.append((begin, s["minutes"]))
     sessions, unscheduled = build_schedule(
         chosen, now, start, daily_limit, minutes_today(existing, now), fixed)
-    assign_topics(chosen, sessions, existing, topic_maker)
+    assign_topics(chosen, sessions, existing, topic_maker, student_id)
     db.replace_planned_for(student_id, chosen_ids, sessions)
     return unscheduled
 

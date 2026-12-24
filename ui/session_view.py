@@ -5,7 +5,7 @@ import streamlit as st
 
 from agents import notes_agent, quiz_agent
 from database import db
-from rag.ingest import KNOWLEDGE_DIR
+from rag import library
 from ui import notes_view, quiz_view
 
 
@@ -34,9 +34,7 @@ def show_notes(student_id, topic):
     content = saved["content"] if saved else cache.get(key)
 
     if content is None:
-        files = sorted(p.name for p in KNOWLEDGE_DIR.iterdir()
-                       if p.suffix.lower() in notes_view.TYPES)
-        if not files:
+        if not library.list_files(student_id):
             st.info("Add study material on the Library page first.")
             st.page_link(st.session_state.nav_pages["Library"], label="Go to Library",
                          icon=":material/arrow_forward:")
@@ -45,7 +43,7 @@ def show_notes(student_id, topic):
         if st.button("✨ Write notes for this topic", type="primary", key="study_write"):
             try:
                 with st.spinner("Writing notes..."):
-                    content, _ = notes_agent.generate_notes(files, topic)
+                    content, _ = notes_agent.generate_notes(student_id, None, topic)
             except Exception as error:
                 st.error(f"Could not write the notes. Try again. ({error})")
                 return

@@ -4,7 +4,17 @@ from pypdf import PdfReader
 
 from config import BASE_DIR
 
-KNOWLEDGE_DIR = BASE_DIR / "data" / "knowledge_base"
+LIBRARY_DIR = BASE_DIR / "data" / "libraries"          # data/libraries/<student>/<subject>/
+LEGACY_DIR = BASE_DIR / "data" / "knowledge_base"      # the old shared library
+LEGACY_INDEX = BASE_DIR / "data" / "index.npz"
+
+
+def student_dir(student_id):
+    return LIBRARY_DIR / str(student_id)
+
+
+def subject_dir(student_id, subject_id):
+    return student_dir(student_id) / str(subject_id)
 
 
 def read_docx(path):
@@ -21,29 +31,31 @@ def read_docx(path):
     return "\n".join(line for line in lines if line.strip())
 
 
-def load_pages():
-    """Return the text of every page, with its source file and page number."""
+def load_pages(student_id, subject_id=None):
+    """Return the text of every page in a student's library (or one subject)."""
+    root = student_dir(student_id)
+    if not root.exists():
+        return []
+    if subject_id is not None:
+        folders = [subject_dir(student_id, subject_id)]
+    else:
+        folders = sorted((p for p in root.iterdir() if p.is_dir() and p.name.isdigit()),
+                         key=lambda p: int(p.name))
     pages = []
-    for path in sorted(KNOWLEDGE_DIR.iterdir()):
-        suffix = path.suffix.lower()
-        if suffix == ".pdf":
-            texts = [page.extract_text() or "" for page in PdfReader(path).pages]
-        elif suffix == ".docx":
-            texts = [read_docx(path)]  # Word files are treated as one page
-        elif suffix in (".txt", ".md"):
-            texts = [path.read_text(encoding="utf-8", errors="replace")]
-        else:
+    for folder in folders:
+        if not folder.exists():
             continue
-        for number, text in enumerate(texts, start=1):
-            pages.append({"source": path.name, "page": number, "text": text.strip()})
+        for path in sorted(folder.iterdir()):
+            suffix = path.suffix.lower()
+            if suffix == ".pdf":
+                texts = [page.extract_text() or "" for page in PdfReader(path).pages]
+            elif suffix == ".docx":
+                texts = [read_docx(path)]  # Word files are treated as one page
+            elif suffix in (".txt", ".md"):
+                texts = [path.read_text(encoding="utf-8", errors="replace")]
+            else:
+                continue
+            for number, text in enumerate(texts, start=1):
+                pages.append({"source": path.name, "subject_id": int(folder.name),
+                              "page": number, "text": text.strip()})
     return pages
-
-
-if __name__ == "__main__":
-    pages = load_pages()
-    if not pages:
-        print("No study files found")
-    for name in sorted({p["source"] for p in pages}):
-        own = [p for p in pages if p["source"] == name]
-        characters = sum(len(p["text"]) for p in own)
-        print(f"{name}: {len(own)} pages, {characters} characters")

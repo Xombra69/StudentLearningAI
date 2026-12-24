@@ -2,14 +2,15 @@ import streamlit as st
 
 from config import BASE_DIR
 from database import db
-from rag.ingest import KNOWLEDGE_DIR
+from rag import library
 from ui import (chat_view, library_view, notes_view, planner_view,
                 profile_view, progress_view, quiz_view, session_view, today_view)
 
 st.set_page_config(page_title="Student Learning Assistant", page_icon="🎓",
                    layout="wide")
-KNOWLEDGE_DIR.mkdir(parents=True, exist_ok=True)  # data/ is not in git
+
 db.init_db()
+library.migrate_legacy()  # moves the old shared library to the first profile
 st.logo(str(BASE_DIR / "assets" / "logo.svg"), size="large")
 
 st.markdown("""

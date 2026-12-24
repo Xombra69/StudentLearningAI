@@ -7,8 +7,8 @@ from streamlit.testing.v1 import AppTest
 from database import db
 from rag import retriever
 
-retriever.INDEX_PATH = Path(__file__)       # pretend the search index exists
-retriever.search = lambda question, top_k=3: [{"source": "notes.docx", "score": 0.9}]
+retriever.search = lambda student_id, question, top_k=3, subject_id=None: [
+    {"source": "notes.docx", "score": 0.9}]
 
 
 def page():

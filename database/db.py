@@ -1,4 +1,4 @@
-﻿import sqlite3
+import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -283,3 +283,40 @@ def replace_planned_for(student_id, task_ids, sessions):
             "VALUES (?, ?, ?, ?, ?)",
             [(student_id, s["task_id"], s["start_time"], s["minutes"], s.get("topic"))
              for s in sessions])
+
+
+def add_subject(student_id, name):
+    with get_connection() as conn:
+        return conn.execute(
+            "INSERT INTO subjects (student_id, name) VALUES (?, ?)",
+            (student_id, name)).lastrowid
+
+
+def get_or_create_subject(student_id, name):
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT id FROM subjects WHERE student_id = ? AND name = ?",
+            (student_id, name)).fetchone()
+        if row:
+            return row["id"]
+        return conn.execute(
+            "INSERT INTO subjects (student_id, name) VALUES (?, ?)",
+            (student_id, name)).lastrowid
+
+
+def list_subjects(student_id):
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM subjects WHERE student_id = ? ORDER BY name",
+            (student_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def rename_subject(subject_id, name):
+    with get_connection() as conn:
+        conn.execute("UPDATE subjects SET name = ? WHERE id = ?", (name, subject_id))
+
+
+def delete_subject(subject_id):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM subjects WHERE id = ?", (subject_id,))

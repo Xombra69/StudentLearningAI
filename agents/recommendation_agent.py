@@ -2,13 +2,16 @@ from database import db
 from rag import retriever
 
 
-def closest_source(topic):
-    if not retriever.INDEX_PATH.exists():
-        retriever.build_index()
-    return retriever.search(topic, top_k=1)[0]["source"]
+def closest_source(student_id, topic):
+    found = retriever.search(student_id, topic, top_k=1)
+    return found[0]["source"] if found else None
 
 
-def recommend(student_id, analysis, find_source=closest_source):
+def recommend(student_id, analysis, find_source=None):
+    if find_source is None:
+        def find_source(topic):
+            return closest_source(student_id, topic)
+
     topics = analysis["topics"]  # weakest first
     if not topics:
         return {"action": "Practice", "topic": None, "source": None,

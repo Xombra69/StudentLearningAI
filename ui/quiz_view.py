@@ -48,8 +48,14 @@ def show():
     prefill = st.session_state.pop("quiz_prefill", None)
     if prefill:
         st.session_state["quiz_topic"] = prefill
-    left, right = st.columns([3, 2], vertical_alignment="bottom")
+    subjects = {s["id"]: s["name"] for s in db.list_subjects(student_id)}
+    if st.session_state.get("quiz_subject") not in subjects:
+        st.session_state.pop("quiz_subject", None)       # all subjects
+    left, middle, right = st.columns([3, 2, 2], vertical_alignment="bottom")
     topic = left.text_input("Topic", placeholder="e.g. Semantic Web", key="quiz_topic")
+    subject_id = middle.selectbox(
+        "Subject", [None, *subjects], key="quiz_subject",
+        format_func=lambda i: "All subjects" if i is None else subjects[i])
     count = right.segmented_control("Number of questions", [5, 10, 15], default=5,
                                     required=True, key="quiz_count")
 
@@ -59,7 +65,8 @@ def show():
             return
         try:
             with st.spinner(f"Writing {count} questions..."):
-                questions = quiz_agent.generate_quiz(topic.strip(), count, student_id)
+                questions = quiz_agent.generate_quiz(
+                    topic.strip(), count, student_id, subject_id)
         except Exception as error:
             st.error(f"Could not create a quiz. Try again. ({error})")
             return

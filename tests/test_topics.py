@@ -7,8 +7,7 @@ from agents import time_agent, topic_planner
 from database import db
 
 print("--- Topic planner ---")
-topic_planner.retriever.INDEX_PATH = Path(__file__)
-topic_planner.retriever.search = lambda question, top_k=3: [{"text": "notes"}]
+topic_planner.retriever.search = lambda student_id, question, top_k=3, subject_id=None: [{"text": "notes"}]
 
 
 def ai_says(reply):
@@ -20,14 +19,14 @@ def ai_says(reply):
 
 
 ai_says('["Nodes and edges", "Link types", "Communities"]')
-print("Normal:", topic_planner.topics_for("Social Web", 3))
+print("Normal:", topic_planner.topics_for("Social Web", 3, 1))
 ai_says('["Only one"]')
-print("Too few:", topic_planner.topics_for("Social Web", 3))
+print("Too few:", topic_planner.topics_for("Social Web", 3, 1))
 ai_says("[]")
-print("Not covered:", topic_planner.topics_for("Social Web", 2))
+print("Not covered:", topic_planner.topics_for("Social Web", 2, 1))
 ai_says(RuntimeError("AI is down"))
-print("AI down:", topic_planner.topics_for("Social Web", 2))
-print("One session:", topic_planner.topics_for("Social Web", 1))
+print("AI down:", topic_planner.topics_for("Social Web", 2, 1))
+print("One session:", topic_planner.topics_for("Social Web", 1, 1))
 
 print("--- Choosing tasks ---")
 calls = []

@@ -10,7 +10,9 @@ from database import db
 from ui import session_view
 
 # Stand-ins for the AI, so this test is free and instant
-notes_agent.generate_notes = lambda files, topic, progress=None: (f"## {topic}\n- key point", False)
+notes_agent.generate_notes = lambda student_id, sources, topic, progress=None, subject_id=None: (
+    f"## {topic}\n- key point", False)
+session_view.library.list_files = lambda student_id, subject_id=None: [{"name": "notes.txt"}]
 QUESTIONS = [
     {"question": "What is a node?", "options": ["A", "B", "C", "D"],
      "answer": "A", "explanation": "Because."},
@@ -30,11 +32,6 @@ def button(app, label):
 
 
 with tempfile.TemporaryDirectory() as folder:
-    library = Path(folder) / "library"
-    library.mkdir()
-    (library / "notes.txt").write_text("Some notes", encoding="utf-8")
-    session_view.KNOWLEDGE_DIR = library
-
     db.DB_PATH = Path(folder) / "test.db"
     db.init_db()
     sid = db.add_student("Test", "BSc")

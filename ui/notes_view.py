@@ -9,7 +9,7 @@ import streamlit.components.v1 as components
 
 from agents import notes_agent
 from database import db
-from rag.ingest import KNOWLEDGE_DIR
+from rag import library
 
 TYPES = (".pdf", ".docx", ".txt", ".md")
 
@@ -134,23 +134,32 @@ def show():
     st.caption("Turn your study material into clear notes. Select text to highlight "
                "or underline it.")
     student_id = st.session_state.get("student_id")
-    files = sorted(p.name for p in KNOWLEDGE_DIR.iterdir() if p.suffix.lower() in TYPES)
+    subjects = {s["id"]: s["name"] for s in db.list_subjects(student_id)}
+    if st.session_state.get("notes_subject") not in subjects:
+        st.session_state.pop("notes_subject", None)      # all subjects
+    subject_id = st.session_state.get("notes_subject")
+    all_files = [f["name"] for f in library.list_files(student_id)]
+    files = sorted({f["name"] for f in library.list_files(student_id, subject_id)})
 
     # Arriving from the Progress page: fill in the topic and start writing
     prefill = st.session_state.pop("notes_prefill", None)
-    auto = bool(prefill and files)
+    auto = bool(prefill and all_files)
     if auto:
         st.session_state["notes_topic"] = prefill
+        st.session_state["notes_subject"] = subject_id = None
+        files = sorted(set(all_files))
         st.session_state["notes_files"] = files
     elif "notes_files" in st.session_state:
         st.session_state["notes_files"] = [
             f for f in st.session_state["notes_files"] if f in files]
 
-    if not files:
+    if not all_files:
         st.info("Add study material on the Library page first.")
         st.page_link(st.session_state.nav_pages["Library"], label="Go to Library",
                      icon=":material/arrow_forward:")
     else:
+        st.selectbox("Subject", [None, *subjects], key="notes_subject",
+                     format_func=lambda i: "All subjects" if i is None else subjects[i])
         chosen = st.multiselect("Choose material", files, key="notes_files")
         topic = st.text_input("Focus on one topic (optional)",
                               placeholder="Leave empty to cover everything",
@@ -166,7 +175,8 @@ def show():
                                  text=f"Writing part {number} of {total}...")
 
                 try:
-                    content, truncated = notes_agent.generate_notes(chosen, topic, progress)
+                    content, truncated = notes_agent.generate_notes(
+                        student_id, chosen, topic, progress, subject_id)
                 except Exception as error:
                     bar.empty()
                     st.error(f"Could not write the notes. Try again. ({error})")

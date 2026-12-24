@@ -10,14 +10,13 @@ def fallback(title, count):
     return [f"{title}: part {number}" for number in range(1, count + 1)]
 
 
-def topics_for(title, count):
+def topics_for(title, count, student_id, subject_id=None):
     """Split a study task into `count` session topics using the student's notes."""
     if count == 1:
         return [title]
     try:
-        if not retriever.INDEX_PATH.exists():
-            retriever.build_index()
-        context = "\n\n".join(p["text"] for p in retriever.search(title, top_k=12))
+        found = retriever.search(student_id, title, top_k=12, subject_id=subject_id)
+        context = "\n\n".join(p["text"] for p in found)
         prompt = (
             f"A student will study '{title}' in {count} study sessions. Using ONLY "
             f"the study material below, list exactly {count} short session topics "

@@ -7,10 +7,9 @@ from agents import retrieval_agent
 from database import db
 
 prompts, passages_used = [], []
-retrieval_agent.retriever.INDEX_PATH = Path(__file__)       # pretend the index exists
 
 
-def fake_search(question, top_k=3):
+def fake_search(student_id, question, top_k=3, subject_id=None):
     passages_used.append(top_k)
     return [{"text": f"passage {i}", "source": "notes.docx", "score": 0.9} for i in range(top_k)]
 
@@ -24,17 +23,17 @@ retrieval_agent.retriever.search = fake_search
 retrieval_agent.ask_llm = fake_ai
 
 print("--- Answer styles ---")
-retrieval_agent.answer("What is RDF?", detailed=True)
-retrieval_agent.answer("What is RDF?", detailed=False)
+retrieval_agent.answer(1, "What is RDF?", detailed=True)
+retrieval_agent.answer(1, "What is RDF?", detailed=False)
 print("Passages read (detailed, brief):", passages_used)
 print("Detailed asks for depth:", "250 to 400 words" in prompts[0][0])
 print("Brief asks for a short answer:", "two to four sentences" in prompts[1][0])
-print("Default is detailed:", (retrieval_agent.answer("x") and "250 to 400 words" in prompts[2][0]))
+print("Default is detailed:", (retrieval_agent.answer(1, "x") and "250 to 400 words" in prompts[2][0]))
 print("Time allowed (seconds):", prompts[0][1])
 
 print("--- Chat page ---")
 asked = []
-retrieval_agent.answer = lambda question, detailed=True: (
+retrieval_agent.answer = lambda student_id, question, detailed=True, subject_id=None: (
     asked.append(detailed) or {"answer": "Reply.", "sources": []})
 
 

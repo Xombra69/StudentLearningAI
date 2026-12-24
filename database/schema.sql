@@ -80,3 +80,12 @@ CREATE TABLE IF NOT EXISTS asked_questions (
     question TEXT NOT NULL,
     asked_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+
+
+CREATE TABLE IF NOT EXISTS subjects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    name TEXT NOT NULL COLLATE NOCASE,
+    exam_date TEXT,
+    UNIQUE (student_id, name)
+);

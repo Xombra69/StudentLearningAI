@@ -31,20 +31,21 @@ def split_text(text, size=PART_SIZE):
     return parts
 
 
-def get_material(sources, topic=""):
-    """Return the text to summarise: the best passages on a topic, or everything."""
+def get_material(student_id, sources, topic="", subject_id=None):
+    """Return the text to summarise: the best passages on a topic, or everything.
+
+    sources is a list of file names, or None for every file."""
     if topic.strip():
-        if not retriever.INDEX_PATH.exists():
-            retriever.build_index()
-        found = retriever.search(topic, top_k=60)
-        chosen = [c["text"] for c in found if c["source"] in sources][:12]
+        found = retriever.search(student_id, topic, top_k=60, subject_id=subject_id)
+        chosen = [c["text"] for c in found if sources is None or c["source"] in sources][:12]
         return "\n\n".join(chosen)
-    return "\n\n".join(p["text"] for p in load_pages() if p["source"] in sources)
+    return "\n\n".join(p["text"] for p in load_pages(student_id, subject_id)
+                        if sources is None or p["source"] in sources)
 
 
-def generate_notes(sources, topic="", progress=None):
+def generate_notes(student_id, sources, topic="", progress=None, subject_id=None):
     """Return (notes, truncated). truncated is True if the material was too long."""
-    material = get_material(sources, topic).strip()
+    material = get_material(student_id, sources, topic, subject_id).strip()
     if not material:
         return "", False
     parts = split_text(material)

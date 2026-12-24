@@ -1,4 +1,4 @@
-﻿import tempfile
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -6,7 +6,8 @@ from agents import quiz_agent, retrieval_agent
 from coordinator import coordinator
 from database import db
 
-retrieval_agent.answer = lambda question: {"answer": "retrieval", "sources": []}
+retrieval_agent.answer = lambda student_id, question, detailed=True, subject_id=None: {
+    "answer": "retrieval", "sources": []}
 quiz_agent.generate_quiz = lambda topic, count, student_id=None: [f"quiz {count}"]
 now = datetime(2030, 1, 1, 17, 0)
 

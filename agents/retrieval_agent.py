@@ -14,11 +14,13 @@ STYLES = {
 PASSAGES = {True: 8, False: 4}
 
 
-def answer(question, detailed=True):
-    if not retriever.INDEX_PATH.exists():
-        retriever.build_index()
+def answer(student_id, question, detailed=True, subject_id=None):
     print("Searching your notes...", flush=True)
-    passages = retriever.search(question, top_k=PASSAGES[detailed])
+    passages = retriever.search(student_id, question, top_k=PASSAGES[detailed],
+                                subject_id=subject_id)
+    if not passages:
+        return {"answer": "There is no study material to search yet. "
+                          "Add files on the Library page first.", "sources": []}
     context = "\n\n".join(p["text"] for p in passages)
     prompt = (
         "You are a patient tutor. Answer using ONLY the study material below. "
@@ -37,10 +39,3 @@ def answer(question, detailed=True):
     if "NOT_FOUND" in reply:
         return {"answer": "Your study material doesn't cover this.", "sources": []}
     return {"answer": reply, "sources": sorted({p["source"] for p in passages})}
-
-
-if __name__ == "__main__":
-    print("Ready.", flush=True)
-    result = answer(input("Ask a question: "))
-    print(result["answer"])
-    print("Material searched:", result["sources"])

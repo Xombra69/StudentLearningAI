@@ -1,4 +1,4 @@
-﻿from datetime import datetime
+from datetime import datetime
 
 from agents import (performance_agent, quiz_agent, recommendation_agent,
                     retrieval_agent, time_agent)
@@ -7,8 +7,7 @@ from database import db
 DEFAULT_LIMIT = 120
 
 
-def plan(student_id, minutes_free, now=None,
-         find_source=recommendation_agent.closest_source):
+def plan(student_id, minutes_free, now=None, find_source=None):
     now = now or datetime.now()
     analysis = performance_agent.analyse(student_id)
     advice = recommendation_agent.recommend(student_id, analysis, find_source)
@@ -44,7 +43,7 @@ def run(student_id, decision):
     """Ask the right agent to carry out the chosen activity."""
     action, topic = decision["action"], decision["topic"]
     if action == "Explanation":
-        return retrieval_agent.answer(f"Explain {topic}")
+        return retrieval_agent.answer(student_id, f"Explain {topic}")
     if action == "Practice" and topic:
         return {"quiz": quiz_agent.generate_quiz(
             topic, decision["questions"], student_id=student_id)}
@@ -52,7 +51,7 @@ def run(student_id, decision):
         mistakes = [m for m in db.get_mistakes(student_id)
                     if m["topic"].casefold() == topic.casefold()][:3]
         result = retrieval_agent.answer(
-            "Explain: " + " ".join(m["question"] for m in mistakes))
+            student_id, "Explain: " + " ".join(m["question"] for m in mistakes))
         result["mistakes"] = mistakes
         return result
     return {}
