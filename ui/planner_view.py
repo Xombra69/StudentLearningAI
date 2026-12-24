@@ -72,20 +72,23 @@ def show_sessions(student_id):
             box = st.container(border=True)
             box.markdown(f"**{'Today' if day == now.date() else f'{day:%A, %d %b}'}**")
         missed = begin + timedelta(minutes=s["minutes"]) < now
-        c1, c2, c3 = box.columns([5, 2, 2], vertical_alignment="center")
+        c1, c2, c3, c4 = box.columns([4, 1, 2, 2], vertical_alignment="center")
         topic = f"  \n:gray[{s['topic']}]" if s.get("topic") else ""
         c1.markdown(f"**{begin:%H:%M}** · {s['title']}{topic}")
         c2.markdown(f":gray[{s['minutes']} min]")
         if missed:
             missed_count += 1
             c3.markdown(":red-badge[Missed]")
-        elif c3.button("Mark done", icon=":material/check:", key=f"done{s['id']}"):
-            db.complete_session(s["id"])
-            st.rerun()
+        else:
+            if c3.button("Study", icon=":material/school:", key=f"study{s['id']}"):
+                st.session_state["study_session"] = s["id"]
+                st.switch_page(st.session_state.nav_pages["Study"])
+            if c4.button("Mark done", icon=":material/check:", key=f"done{s['id']}"):
+                db.complete_session(s["id"])
+                st.rerun()
     if missed_count:
         st.warning(f"{missed_count} missed session(s). "
                    "Click Build / update schedule to move them to a new time.")
-
 
 def show():
     st.header(":material/calendar_month: Study Planner")

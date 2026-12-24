@@ -9,6 +9,10 @@ def show():
     st.caption("Answers come only from the material in your Library.")
     student_id = st.session_state.student_id
 
+    style = st.segmented_control(
+        "Answer style", ["Brief", "Detailed"], default="Detailed", required=True,
+        key="chat_style", help="Detailed answers explain step by step with examples.")
+
     history = db.get_interactions(student_id)
     if not history:
         with st.chat_message("assistant"):
@@ -23,7 +27,7 @@ def show():
         with st.chat_message("user"):
             st.markdown(question)
         with st.spinner("Searching your notes..."):
-            result = retrieval_agent.answer(question)
+            result = retrieval_agent.answer(question, detailed=style == "Detailed")
         reply = result["answer"]
         if result["sources"]:
             reply += "\n\n*Material searched: " + ", ".join(result["sources"]) + "*"

@@ -4,7 +4,7 @@ from config import BASE_DIR
 from database import db
 from rag.ingest import KNOWLEDGE_DIR
 from ui import (chat_view, library_view, notes_view, planner_view,
-                profile_view, progress_view, quiz_view, today_view)
+                profile_view, progress_view, quiz_view, session_view, today_view)
 
 st.set_page_config(page_title="Student Learning Assistant", page_icon="🎓",
                    layout="wide")
@@ -52,7 +52,7 @@ items = [
     (today_view, "Today", "today"), (library_view, "Library", "library_books"),
     (notes_view, "Notes", "edit_note"), (chat_view, "Chat", "chat"),
     (quiz_view, "Quiz", "quiz"), (progress_view, "Progress", "trending_up"),
-    (planner_view, "Planner", "calendar_month"),
+    (planner_view, "Planner", "calendar_month"), (session_view, "Study", "school"),
 ]
 pages = {
     title: st.Page(view.show, title=title, icon=f":material/{icon}:",
