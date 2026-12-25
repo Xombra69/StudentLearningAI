@@ -3,6 +3,7 @@ import streamlit as st
 from config import BASE_DIR
 from database import db
 from rag import library
+from ui import subjects_view
 from ui import (chat_view, library_view, notes_view, planner_view,
                 profile_view, progress_view, quiz_view, session_view, today_view)
 
@@ -50,7 +51,7 @@ if "student_id" not in st.session_state:
 profile_view.show_bubble()
 
 items = [
-    (today_view, "Today", "today"), (library_view, "Library", "library_books"),
+    (today_view, "Today", "today"), (subjects_view, "Subjects", "category"), (library_view, "Library", "library_books"),
     (notes_view, "Notes", "edit_note"), (chat_view, "Chat", "chat"),
     (quiz_view, "Quiz", "quiz"), (progress_view, "Progress", "trending_up"),
     (planner_view, "Planner", "calendar_month"), (session_view, "Study", "school"),

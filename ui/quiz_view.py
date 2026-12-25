@@ -49,6 +49,9 @@ def show():
     if prefill:
         st.session_state["quiz_topic"] = prefill
     subjects = {s["id"]: s["name"] for s in db.list_subjects(student_id)}
+    subject_prefill = st.session_state.pop("quiz_prefill_subject", None)
+    if subject_prefill in subjects:
+        st.session_state["quiz_subject"] = subject_prefill
     if st.session_state.get("quiz_subject") not in subjects:
         st.session_state.pop("quiz_subject", None)       # all subjects
     left, middle, right = st.columns([3, 2, 2], vertical_alignment="bottom")
@@ -76,6 +79,7 @@ def show():
         st.session_state.quiz = {
             "id": uuid.uuid4().hex, "student": student_id, "topic": topic.strip(),
             "questions": questions, "answers": None, "asked": count,
+            "subject": subject_id,
         }
 
     quiz = st.session_state.get("quiz")
@@ -96,7 +100,8 @@ def show():
                 "Submit answers", type="primary", disabled=quiz["answers"] is not None
             )
         if submitted and quiz["answers"] is None:
-            quiz_agent.submit(student_id, quiz["topic"], questions, answers)
+            quiz_agent.submit(student_id, quiz["topic"], questions, answers,
+                              quiz.get("subject"))
             quiz["answers"] = answers
             st.rerun()
 

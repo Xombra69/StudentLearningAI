@@ -90,7 +90,7 @@ def evaluate(questions, answers):
     return len(questions) - len(mistakes), mistakes
 
 
-def submit(student_id, topic, questions, answers):
+def submit(student_id, topic, questions, answers, subject_id=None):
     score, mistakes = evaluate(questions, answers)
-    db.add_quiz_result(student_id, topic, score, len(questions), mistakes)
+    db.add_quiz_result(student_id, topic, score, len(questions), mistakes, subject_id)
     return score

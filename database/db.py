@@ -46,13 +46,13 @@ def get_student(student_id):
         return dict(row) if row else None
 
 
-def add_quiz_result(student_id, topic, score, total, mistakes=()):
+def add_quiz_result(student_id, topic, score, total, mistakes=(), subject_id=None):
     """mistakes is a list of (question, given_answer, correct_answer)."""
     with get_connection() as conn:
         quiz_id = conn.execute(
-            "INSERT INTO quiz_results (student_id, topic, score, total) "
-            "VALUES (?, ?, ?, ?)",
-            (student_id, topic, score, total),
+            "INSERT INTO quiz_results (student_id, topic, score, total, subject_id) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (student_id, topic, score, total, subject_id),
         ).lastrowid
         conn.executemany(
             "INSERT INTO incorrect_answers "
@@ -104,7 +104,7 @@ def get_interactions(student_id):
 def get_quiz_history(student_id):
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT topic, score, total, taken_at FROM quiz_results "
+            "SELECT topic, score, total, taken_at, subject_id FROM quiz_results "
             "WHERE student_id = ? ORDER BY id DESC",
             (student_id,),
         ).fetchall()
@@ -114,7 +114,7 @@ def get_quiz_history(student_id):
 def get_mistakes(student_id):
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT q.topic, q.id AS quiz_id, i.question, i.correct_answer "
+            "SELECT q.topic, q.subject_id, q.id AS quiz_id, i.question, i.correct_answer "
             "FROM incorrect_answers i JOIN quiz_results q ON q.id = i.quiz_id "
             "WHERE q.student_id = ? ORDER BY i.id DESC",
             (student_id,),
@@ -131,11 +131,11 @@ def save_analysis(student_id, result):
         )
 
 
-def add_task(student_id, title, deadline, minutes):
+def add_task(student_id, title, deadline, minutes, subject_id=None):
     with get_connection() as conn:
         conn.execute(
-            "INSERT INTO tasks (student_id, title, deadline, minutes) "
-            "VALUES (?, ?, ?, ?)", (student_id, title, deadline, minutes))
+            "INSERT INTO tasks (student_id, title, deadline, minutes, subject_id) "
+            "VALUES (?, ?, ?, ?, ?)", (student_id, title, deadline, minutes, subject_id))
 
 
 def get_tasks(student_id):
@@ -151,7 +151,8 @@ def get_tasks(student_id):
 def get_sessions(student_id):
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT s.*, t.title FROM study_schedules s JOIN tasks t ON t.id = s.task_id "
+            "SELECT s.*, t.title, t.subject_id FROM study_schedules s "
+            "JOIN tasks t ON t.id = s.task_id "
             "WHERE s.student_id = ? ORDER BY s.start_time", (student_id,)).fetchall()
         return [dict(row) for row in rows]
 
@@ -200,6 +201,7 @@ def delete_note(note_id):
 def migrate():
     """Add columns introduced after the first version."""
     add_topic_columns()
+    add_subject_columns()
     with get_connection() as conn:
         columns = [r["name"] for r in conn.execute("PRAGMA table_info(students)")]
         if "daily_limit" not in columns:
@@ -318,5 +320,24 @@ def rename_subject(subject_id, name):
 
 
 def delete_subject(subject_id):
+    """Remove a subject. Tasks and quiz history are kept, without a subject."""
     with get_connection() as conn:
+        conn.execute("UPDATE tasks SET subject_id = NULL WHERE subject_id = ?", (subject_id,))
+        conn.execute("UPDATE quiz_results SET subject_id = NULL WHERE subject_id = ?",
+                     (subject_id,))
         conn.execute("DELETE FROM subjects WHERE id = ?", (subject_id,))
+
+
+def set_exam_date(subject_id, exam_date):
+    """exam_date is 'YYYY-MM-DD', or None to clear it."""
+    with get_connection() as conn:
+        conn.execute("UPDATE subjects SET exam_date = ? WHERE id = ?", (exam_date, subject_id))
+
+
+def add_subject_columns():
+    """Columns that link tasks and quiz results to a subject."""
+    with get_connection() as conn:
+        for table in ("tasks", "quiz_results"):
+            existing = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
+            if "subject_id" not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN subject_id INTEGER")

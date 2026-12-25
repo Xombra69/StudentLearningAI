@@ -26,7 +26,12 @@ def label(session):
     return f"{begin:%a %d %b, %H:%M} · {session['title']} · {session_topic(session)}"
 
 
-def show_notes(student_id, topic):
+def scope_of(student_id, subject_id):
+    """The session's subject, or every subject if that subject has no files."""
+    return subject_id if library.list_files(student_id, subject_id) else None
+
+
+def show_notes(student_id, topic, subject_id=None):
     saved = next((n for n in db.get_notes(student_id)
                   if n["title"].casefold() == topic[:80].casefold()), None)
     cache = st.session_state.setdefault("study_notes", {})
@@ -43,7 +48,9 @@ def show_notes(student_id, topic):
         if st.button("✨ Write notes for this topic", type="primary", key="study_write"):
             try:
                 with st.spinner("Writing notes..."):
-                    content, _ = notes_agent.generate_notes(student_id, None, topic)
+                    content, _ = notes_agent.generate_notes(
+                        student_id, None, topic,
+                        subject_id=scope_of(student_id, subject_id))
             except Exception as error:
                 st.error(f"Could not write the notes. Try again. ({error})")
                 return
@@ -62,7 +69,7 @@ def show_notes(student_id, topic):
         st.rerun()
 
 
-def show_quiz(student_id, topic):
+def show_quiz(student_id, topic, subject_id=None):
     store = st.session_state.setdefault("study_quizzes", {})
     key = (student_id, topic.casefold())
     quiz = store.get(key)
@@ -72,7 +79,8 @@ def show_quiz(student_id, topic):
     if st.button("✨ Generate quiz", type="primary", key="study_generate"):
         try:
             with st.spinner(f"Writing {count} questions..."):
-                questions = quiz_agent.generate_quiz(topic, count, student_id)
+                questions = quiz_agent.generate_quiz(
+                    topic, count, student_id, scope_of(student_id, subject_id))
         except Exception as error:
             st.error(f"Could not create a quiz. Try again. ({error})")
             return
@@ -96,7 +104,7 @@ def show_quiz(student_id, topic):
         submitted = st.form_submit_button(
             "Submit answers", type="primary", disabled=quiz["answers"] is not None)
     if submitted and quiz["answers"] is None:
-        quiz_agent.submit(student_id, topic, questions, answers)
+        quiz_agent.submit(student_id, topic, questions, answers, subject_id)
         quiz["answers"] = answers
         st.rerun()
     if quiz["answers"] is not None:
@@ -127,8 +135,10 @@ def show():
     with st.container(border=True):
         left, right = st.columns([3, 1], vertical_alignment="center")
         left.subheader(topic)
-        left.caption(f"{session['title']} · {begin:%A %d %b, %H:%M} · "
-                     f"{session['minutes']} min")
+        subject = next((s["name"] for s in db.list_subjects(student_id)
+                        if s["id"] == session.get("subject_id")), None)
+        left.caption(f"{subject + ' · ' if subject else ''}{session['title']} · "
+                     f"{begin:%A %d %b, %H:%M} · {session['minutes']} min")
         if right.button("Mark done", icon=":material/check:", type="primary",
                         key="study_done"):
             db.complete_session(session["id"])
@@ -136,6 +146,6 @@ def show():
 
     notes_tab, quiz_tab = st.tabs(["📝 Notes", "🎯 Quiz"])
     with notes_tab:
-        show_notes(student_id, topic)
+        show_notes(student_id, topic, session.get("subject_id"))
     with quiz_tab:
-        show_quiz(student_id, topic)
+        show_quiz(student_id, topic, session.get("subject_id"))

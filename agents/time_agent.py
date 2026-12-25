@@ -72,12 +72,13 @@ def assign_topics(tasks, sessions, existing, topic_maker=None, student_id=None):
             continue
         topics = json.loads(task["topics"]) if task.get("topics") else []
         if not topics:
-            if topic_maker is None:
+            maker = topic_maker
+            if maker is None:
                 from agents.topic_planner import topics_for
 
-                def topic_maker(title, count):
-                    return topics_for(title, count, student_id)
-            topics = topic_maker(task["title"], max(1, math.ceil(task["minutes"] / SESSION)))
+                def maker(title, count):
+                    return topics_for(title, count, student_id, task.get("subject_id"))
+            topics = maker(task["title"], max(1, math.ceil(task["minutes"] / SESSION)))
             db.set_task_topics(task["id"], json.dumps(topics))
         finished = sum(1 for s in existing
                        if s["task_id"] == task["id"] and s["status"] == "done")

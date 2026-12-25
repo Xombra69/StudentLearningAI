@@ -39,15 +39,26 @@ def due_badge(deadline):
     return f":{color}-badge[Due in {days} day{'s' * (days != 1)}]"
 
 
+def subject_names(student_id):
+    return {s["id"]: s["name"] for s in db.list_subjects(student_id)}
+
+
+def subject_badge(names, row):
+    name = names.get(row.get("subject_id"))
+    return f" &nbsp; :blue-badge[{name}]" if name else ""
+
+
 def show_tasks(student_id):
     tasks = db.get_tasks(student_id)
     if not tasks:
         return
+    names = subject_names(student_id)
     st.subheader("Your tasks")
     for task in sorted(tasks, key=lambda t: t["deadline"]):
         with st.container(border=True):
             c1, c2 = st.columns([4, 1], vertical_alignment="center")
-            c1.markdown(f"**{task['title']}** &nbsp; {due_badge(task['deadline'])}  \n"
+            c1.markdown(f"**{task['title']}** &nbsp; {due_badge(task['deadline'])}"
+                        f"{subject_badge(names, task)}  \n"
                         f":gray[{task['deadline']} · {task['remaining']} min left]")
             if c2.button("Done", icon=":material/check:", key=f"task{task['id']}",
                          help="Mark the whole task as done"):
@@ -57,6 +68,7 @@ def show_tasks(student_id):
 
 def show_sessions(student_id):
     planned = [s for s in db.get_sessions(student_id) if s["status"] == "planned"]
+    names = subject_names(student_id)
     if not planned:
         st.info("No sessions planned yet. Add a task, then build your schedule.")
         return
@@ -74,7 +86,7 @@ def show_sessions(student_id):
         missed = begin + timedelta(minutes=s["minutes"]) < now
         c1, c2, c3, c4 = box.columns([4, 1, 2, 2], vertical_alignment="center")
         topic = f"  \n:gray[{s['topic']}]" if s.get("topic") else ""
-        c1.markdown(f"**{begin:%H:%M}** · {s['title']}{topic}")
+        c1.markdown(f"**{begin:%H:%M}** · {s['title']}{subject_badge(names, s)}{topic}")
         c2.markdown(f":gray[{s['minutes']} min]")
         if missed:
             missed_count += 1
@@ -107,13 +119,18 @@ def show():
 
     with st.form("task", clear_on_submit=True):
         st.markdown("**Add a task**")
-        c1, c2, c3 = st.columns([3, 2, 2])
+        subjects = subject_names(student_id)
+        c1, c2, c3, c4 = st.columns([3, 2, 2, 2])
         title = c1.text_input("Task", placeholder="e.g. Revise SPARQL")
-        deadline = c2.date_input("Deadline", min_value=date.today())
-        minutes = c3.number_input("Minutes needed", 10, 600, 60, step=10)
+        subject_id = c2.selectbox(
+            "Subject", [None, *subjects], key="task_subject",
+            format_func=lambda i: "No subject" if i is None else subjects[i])
+        deadline = c3.date_input("Deadline", min_value=date.today())
+        minutes = c4.number_input("Minutes needed", 10, 600, 60, step=10)
         if st.form_submit_button("Add task", icon=":material/add:", type="primary"):
             if title.strip():
-                db.add_task(student_id, title.strip(), deadline.isoformat(), int(minutes))
+                db.add_task(student_id, title.strip(), deadline.isoformat(), int(minutes),
+                            subject_id)
                 st.success("Task added. Now update the schedule.")
             else:
                 st.error("Enter a task name.")
@@ -121,7 +138,10 @@ def show():
     show_tasks(student_id)
 
     pending = db.get_tasks(student_id)
-    titles = {t["id"]: t["title"] for t in pending}
+    names = subject_names(student_id)
+    titles = {t["id"]: t["title"] + (f" ({names[t['subject_id']]})"
+                                     if t["subject_id"] in names else "")
+              for t in pending}
     with st.container(border=True):
         chosen = st.multiselect(
             "Tasks to schedule", list(titles), default=list(titles),

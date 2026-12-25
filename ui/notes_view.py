@@ -143,11 +143,15 @@ def show():
 
     # Arriving from the Progress page: fill in the topic and start writing
     prefill = st.session_state.pop("notes_prefill", None)
+    subject_prefill = st.session_state.pop("notes_prefill_subject", None)
     auto = bool(prefill and all_files)
     if auto:
         st.session_state["notes_topic"] = prefill
-        st.session_state["notes_subject"] = subject_id = None
-        files = sorted(set(all_files))
+        subject_id = subject_prefill if subject_prefill in subjects else None
+        files = sorted({f["name"] for f in library.list_files(student_id, subject_id)})
+        if not files:
+            subject_id, files = None, sorted(set(all_files))
+        st.session_state["notes_subject"] = subject_id
         st.session_state["notes_files"] = files
     elif "notes_files" in st.session_state:
         st.session_state["notes_files"] = [

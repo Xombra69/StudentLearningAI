@@ -11,9 +11,11 @@ SESSION_BADGES = {"done": ":green-badge[Done]", "planned": ":gray-badge[Planned]
                   "missed": ":red-badge[Missed]"}
 
 
-def go(page_name, prefill_key=None, topic=None):
+def go(page_name, prefill_key=None, topic=None, subject_id=None):
     if prefill_key and topic:
         st.session_state[prefill_key] = topic
+        if subject_id:
+            st.session_state[prefill_key + "_subject"] = subject_id
     st.switch_page(st.session_state.nav_pages[page_name])
 
 
@@ -31,9 +33,9 @@ def show_next_step(student_id, result):
         row = st.container(horizontal=True)
         if topic:
             if row.button("📝 Review notes on this topic", type="primary"):
-                go("Notes", "notes_prefill", topic)
+                go("Notes", "notes_prefill", topic, result.get("subject_id"))
             if row.button("🎯 Take a quiz on this topic"):
-                go("Quiz", "quiz_prefill", topic)
+                go("Quiz", "quiz_prefill", topic, result.get("subject_id"))
         elif row.button("🎯 Open Quiz", type="primary"):
             go("Quiz")
 
@@ -70,12 +72,14 @@ def session_state(session, now):
     return "missed" if end < now else "planned"
 
 
-def show_plan(student_id):
-    tasks = db.get_all_tasks(student_id)
+def show_plan(student_id, subject_id=None):
+    tasks = [t for t in db.get_all_tasks(student_id)
+             if subject_id is None or t["subject_id"] == subject_id]
     if not tasks:
         return
     now = datetime.now()
-    sessions = db.get_sessions(student_id)
+    task_ids = {t["id"] for t in tasks}
+    sessions = [s for s in db.get_sessions(student_id) if s["task_id"] in task_ids]
     by_task = {}
     for s in sessions:
         by_task.setdefault(s["task_id"], []).append(s)
@@ -110,7 +114,17 @@ def show():
     st.caption("How you are doing in each topic and in your study plan.")
     student_id = st.session_state.student_id
 
-    result = performance_agent.analyse(student_id)
+    subjects = {s["id"]: s["name"] for s in db.list_subjects(student_id)}
+    if st.session_state.get("progress_subject") not in subjects:
+        st.session_state.pop("progress_subject", None)       # all subjects
+    if subjects:
+        subject_id = st.selectbox(
+            "Subject", [None, *subjects], key="progress_subject",
+            format_func=lambda i: "All subjects" if i is None else subjects[i])
+    else:
+        subject_id = None
+
+    result = performance_agent.analyse(student_id, subject_id)
     topics = result["topics"]
     correct = sum(t["correct"] for t in topics)
     total = sum(t["total"] for t in topics)
@@ -122,13 +136,14 @@ def show():
 
     if topics:
         show_next_step(student_id, result)
-        show_topics(topics, db.get_quiz_history(student_id))
+        show_topics(topics, [q for q in db.get_quiz_history(student_id)
+                             if subject_id is None or q["subject_id"] == subject_id])
     else:
         st.info("Take a quiz to see your topic progress.")
         if st.button("🎯 Open Quiz", type="primary"):
             go("Quiz")
 
-    show_plan(student_id)
+    show_plan(student_id, subject_id)
 
     if result["recurring"]:
         st.warning("Recurring mistakes in: " + ", ".join(result["recurring"]), icon="🔁")

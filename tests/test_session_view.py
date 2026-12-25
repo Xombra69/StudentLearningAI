@@ -19,7 +19,8 @@ QUESTIONS = [
     {"question": "What is a link?", "options": ["A", "B", "C", "D"],
      "answer": "A", "explanation": "Because."},
 ]
-quiz_agent.generate_quiz = lambda topic, count, student_id=None: [dict(q) for q in QUESTIONS]
+quiz_agent.generate_quiz = lambda topic, count, student_id=None, subject_id=None: [
+    dict(q) for q in QUESTIONS]
 
 
 def page():
