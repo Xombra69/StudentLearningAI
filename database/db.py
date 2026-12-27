@@ -131,11 +131,29 @@ def save_analysis(student_id, result):
         )
 
 
-def add_task(student_id, title, deadline, minutes, subject_id=None):
+def add_task(student_id, title, deadline, minutes, subject_id=None,
+             source=None, topics=None, start_date=None):
+    """source is 'plan' or 'revision' for tasks made by Plan this subject."""
     with get_connection() as conn:
-        conn.execute(
-            "INSERT INTO tasks (student_id, title, deadline, minutes, subject_id) "
-            "VALUES (?, ?, ?, ?, ?)", (student_id, title, deadline, minutes, subject_id))
+        return conn.execute(
+            "INSERT INTO tasks (student_id, title, deadline, minutes, subject_id, "
+            "source, topics, start_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (student_id, title, deadline, minutes, subject_id, source, topics,
+             start_date)).lastrowid
+
+
+def delete_plan_tasks(student_id, subject_id):
+    """Remove a subject's generated tasks that have no finished session yet."""
+    with get_connection() as conn:
+        ids = [r["id"] for r in conn.execute(
+            "SELECT id FROM tasks WHERE student_id = ? AND subject_id = ? "
+            "AND status = 'pending' AND source IN ('plan', 'revision') "
+            "AND NOT EXISTS (SELECT 1 FROM study_schedules s WHERE s.task_id = tasks.id "
+            "AND s.status = 'done')", (student_id, subject_id))]
+        conn.executemany("DELETE FROM study_schedules WHERE task_id = ?",
+                         [(i,) for i in ids])
+        conn.executemany("DELETE FROM tasks WHERE id = ?", [(i,) for i in ids])
+        return len(ids)
 
 
 def get_tasks(student_id):
@@ -341,3 +359,7 @@ def add_subject_columns():
             existing = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
             if "subject_id" not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN subject_id INTEGER")
+        existing = [r["name"] for r in conn.execute("PRAGMA table_info(tasks)")]
+        for column in ("source", "start_date"):          # used by Plan this subject
+            if column not in existing:
+                conn.execute(f"ALTER TABLE tasks ADD COLUMN {column} TEXT")

@@ -6,6 +6,7 @@ from database import db
 
 SESSION, SHORT_BREAK, LONG_BREAK = 25, 5, 15
 MAX_DAILY = 240
+MIN_DAYS, MAX_DAYS = 14, 180      # how far ahead the schedule looks
 DAY_END = time(22, 0)
 
 
@@ -33,7 +34,8 @@ def build_schedule(tasks, now, start, daily_limit, done_today=0, fixed=()):
     queue = sorted(tasks, key=lambda t: t["deadline"])
     left = {t["id"]: t["remaining"] for t in queue}
     sessions = []
-    for offset in range(14):
+    last = max((date.fromisoformat(t["deadline"]) for t in queue), default=now.date())
+    for offset in range(min(MAX_DAYS, max(MIN_DAYS, (last - now.date()).days + 1))):
         day = now.date() + timedelta(days=offset)
         busy = sorted((s, s + timedelta(minutes=m)) for s, m in fixed if s.date() == day)
         clock = datetime.combine(day, start)
@@ -43,6 +45,8 @@ def build_schedule(tasks, now, start, daily_limit, done_today=0, fixed=()):
             clock, used = max(clock, soonest), used + done_today
         for task in queue:
             if date.fromisoformat(task["deadline"]) < day:
+                continue
+            if task.get("start_date") and day < date.fromisoformat(task["start_date"]):
                 continue
             while left[task["id"]] > 0:
                 minutes = min(SESSION, left[task["id"]], daily_limit - used)

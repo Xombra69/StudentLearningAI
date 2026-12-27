@@ -1,8 +1,8 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 import streamlit as st
 
-from agents import performance_agent
+from agents import performance_agent, subject_planner
 from database import db
 from rag import library
 
@@ -56,6 +56,75 @@ def show_exam(subject):
         st.rerun()
 
 
+def show_plan(student_id, subject):
+    """Suggest topics from the subject's notes, let the student edit them, then plan."""
+    sid = subject["id"]
+    for kind, text in st.session_state.pop(f"plan-flash-{sid}", []):
+        getattr(st, kind)(text)
+    if not library.files_of(student_id, sid):
+        st.info("Add study material to this subject on the Library page first.")
+        return
+
+    st.write("I read your notes, list the topics, and spread them over the weeks "
+             "before the exam, with the last days kept for revision.")
+    current = date.fromisoformat(subject["exam_date"]) if subject["exam_date"] else None
+    a, b, c = st.columns(3)
+    exam = a.date_input("Exam date", value=current, key=f"plan-exam-{sid}")
+    count = b.slider("Number of topics", 4, 15, 8, key=f"plan-count-{sid}")
+    minutes = c.selectbox("Time per topic (minutes)", [25, 50, 75, 100], index=1,
+                          key=f"plan-minutes-{sid}")
+    start = st.time_input("Start at", time(18, 0), key=f"plan-start-{sid}")
+
+    topics_key = f"plan-topics-{sid}"
+    if st.button("✨ Suggest topics", key=f"plan-suggest-{sid}"):
+        try:
+            with st.spinner("Reading your notes..."):
+                suggested = subject_planner.syllabus_for(student_id, subject, count)
+        except Exception as error:
+            st.error(f"Could not read your notes. Try again. ({error})")
+            return
+        if not suggested:
+            st.warning("No topics could be found in this subject's notes.")
+            return
+        st.session_state[topics_key] = "\n".join(suggested)
+
+    if topics_key not in st.session_state:
+        return
+    text = st.text_area("Topics, one per line. Edit, remove or add your own.",
+                        key=topics_key, height=220)
+    if st.button("Create plan", type="primary", key=f"plan-create-{sid}"):
+        if exam is None:
+            st.error("Choose your exam date first.")
+            return
+        limit = db.get_student(student_id).get("daily_limit") or 120
+        try:
+            with st.spinner("Building your plan..."):
+                result = subject_planner.create_plan(
+                    student_id, subject, text.splitlines(), exam, minutes, start, limit)
+        except ValueError as error:
+            st.error(str(error))
+            return
+        flash = [("success", f"Plan created: {result['tasks']} tasks and "
+                             f"{result['sessions']} sessions. See them on the Planner page.")]
+        if result["removed"]:
+            flash.append(("info", f"Replaced {result['removed']} tasks from your earlier plan."))
+        if result["skipped"]:
+            flash.append(("info", f"{result['skipped']} topics were already in progress and "
+                                  "were kept as they are."))
+        if result["total"] > result["capacity"]:
+            flash.append(("warning", f"This plan needs {result['total']} minutes but you can "
+                                     f"study about {result['capacity']} before the exam at "
+                                     "your daily limit. Choose fewer topics or less time "
+                                     "per topic."))
+        for name, left in result["unscheduled"].items():
+            flash.append(("warning", f"{name}: {left} minutes do not fit in the next two "
+                                     "weeks. They will be planned when you rebuild the "
+                                     "schedule on the Planner page."))
+        st.session_state[f"plan-flash-{sid}"] = flash
+        st.session_state.pop(topics_key, None)
+        st.rerun()
+
+
 def show_subject(student_id, subject):
     info = performance_agent.subject_summary(student_id, subject["id"])
     files = len(library.files_of(student_id, subject["id"]))
@@ -85,6 +154,8 @@ def show_subject(student_id, subject):
         if info["topics"]:
             with st.expander(f"Topic mastery ({info['total']})"):
                 show_mastery(info, subject["id"])
+        with st.expander("Plan this subject"):
+            show_plan(student_id, subject)
         with st.expander("Exam date"):
             show_exam(subject)
 

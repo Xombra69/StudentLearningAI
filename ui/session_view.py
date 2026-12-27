@@ -144,8 +144,9 @@ def show():
             db.complete_session(session["id"])
             st.rerun()
 
+    core = topic.removeprefix("Revision: ")   # a revision quiz counts for its topic
     notes_tab, quiz_tab = st.tabs(["📝 Notes", "🎯 Quiz"])
     with notes_tab:
-        show_notes(student_id, topic, session.get("subject_id"))
+        show_notes(student_id, core, session.get("subject_id"))
     with quiz_tab:
-        show_quiz(student_id, topic, session.get("subject_id"))
+        show_quiz(student_id, core, session.get("subject_id"))

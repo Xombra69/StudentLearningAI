@@ -53,7 +53,8 @@ def mastery(student_id, subject_id):
 
     Not started -> Studied (a session on it is done) -> Quizzed -> Mastered
     (quiz results on it average 75% or more)."""
-    tasks = [t for t in db.get_all_tasks(student_id) if t["subject_id"] == subject_id]
+    tasks = [t for t in db.get_all_tasks(student_id)
+             if t["subject_id"] == subject_id and t["source"] != "revision"]
     done = {(s["task_id"], (s.get("topic") or "").casefold())
             for s in db.get_sessions(student_id) if s["status"] == "done"}
     quizzes = db.get_quiz_history(student_id)

@@ -8,7 +8,8 @@ from database import db
 
 retrieval_agent.answer = lambda student_id, question, detailed=True, subject_id=None: {
     "answer": "retrieval", "sources": []}
-quiz_agent.generate_quiz = lambda topic, count, student_id=None: [f"quiz {count}"]
+quiz_agent.generate_quiz = lambda topic, count, student_id=None, subject_id=None: [
+    f"quiz {count}"]
 now = datetime(2030, 1, 1, 17, 0)
 
 

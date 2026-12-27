@@ -65,6 +65,8 @@ def show():
         if decision["topic"]:
             title += f": {decision['topic']}"
         st.subheader(title)
+        if decision.get("subject"):
+            st.markdown(f":blue-badge[{decision['subject']}]")
         st.write(decision["reason"])
         for m in output.get("mistakes", []):
             st.markdown(f"- {m['question']} **Answer: {m['correct_answer']}**")
@@ -75,6 +77,7 @@ def show():
                 "id": uuid.uuid4().hex, "student": student_id,
                 "topic": decision["topic"], "questions": output["quiz"],
                 "answers": None, "asked": len(output["quiz"]),
+                "subject": decision.get("subject_id"),
             }
             st.page_link(quiz_page, label="Your quiz is ready. Start it now",
                          icon=":material/arrow_forward:")
