@@ -86,11 +86,19 @@ Check the security rules (about a minute, and nothing is saved in the database):
 .venv\Scripts\python -m pytest tests_db
 ```
 
+Rehearse moving the Streamlit data. The original is only read. The script shows old and new
+numbers side by side, and saves nothing if anything differs. Uploaded files are not sent yet,
+only their names, text and search vectors:
+
+```
+.venv\Scripts\python scripts\move_data.py --replace
+```
+
 Never edit a migration that has already run. Add a new one.
 
 ## Not built yet
 
-Moving the data and the API to PostgreSQL (steps 5b onwards), real sign-in (step 6), and faculty and administrator features (step 7).
+Switching the API to PostgreSQL and private file storage, real sign-in (step 6), and faculty and administrator features (step 7).
 
 ## Memory
 
