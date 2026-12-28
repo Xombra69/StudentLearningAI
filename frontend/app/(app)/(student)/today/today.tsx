@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import Markdown from "react-markdown";
 import { Problem, Stats } from "@/components/ui";
+import { quizLink } from "@/lib/quiz";
 import ui from "@/components/ui.module.css";
 import type { NextActivity, Today as TodayInfo } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -40,13 +42,16 @@ function Activity({ activity }: { activity: NextActivity }) {
         {activity.answer && <Markdown>{activity.answer}</Markdown>}
         {activity.quiz_id ? (
           <p>
-            <strong>A quiz was made and saved for you.</strong> You can take it when the Quiz page
-            is ready.
+            <Link href={`/quiz?id=${activity.quiz_id}`}>Take the quiz made for you</Link>
           </p>
         ) : (
           !activity.answer &&
           activity.mistakes.length === 0 && (
-            <p>Taking a quiz comes next. The Quiz page is still being built.</p>
+            <p>
+              <Link href={quizLink(activity.topic)}>
+                {activity.topic ? `Take a quiz on ${activity.topic}` : "Take a quiz"}
+              </Link>
+            </p>
           )
         )}
       </div>
@@ -110,7 +115,7 @@ export default function Today() {
 
       <section className={ui.card}>
         <h2>What should I do now?</h2>
-        <fieldset className={styles.times} disabled={next.working}>
+        <fieldset className={ui.chips} disabled={next.working}>
           <legend>Time I have now</legend>
           {TIMES.map((time) => (
             <label key={time}>

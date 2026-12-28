@@ -1,0 +1,130 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { Problem } from "@/components/ui";
+import ui from "@/components/ui.module.css";
+import type { QuizResult, Subject, UnfinishedQuiz } from "@/lib/api";
+import { dayAndTime, fromUtc, plural } from "@/lib/dates";
+import { useLoad } from "@/lib/use-load";
+import NewQuiz from "./new-quiz";
+import styles from "./quiz.module.css";
+import TakeQuiz from "./take-quiz";
+
+const SHOWN = 10;
+
+type Names = Map<number, string>;
+
+function Unfinished({ quizzes, names }: { quizzes: UnfinishedQuiz[]; names: Names }) {
+  if (quizzes.length === 0) return null;
+  return (
+    <section className={ui.card} aria-label="Quizzes to finish">
+      <h2>Quizzes to finish</h2>
+      <ul className={styles.list}>
+        {quizzes.map((quiz) => (
+          <li key={quiz.id}>
+            <div className={styles.what}>
+              <strong>{quiz.topic}</strong>
+              <p className={ui.small}>
+                {quiz.subject_id !== null &&
+                  names.has(quiz.subject_id) &&
+                  `${names.get(quiz.subject_id)}. `}
+                {plural(quiz.questions, "question")}, made {dayAndTime(quiz.created_at)}
+              </p>
+            </div>
+            <Link href={`/quiz?id=${quiz.id}`} aria-label={`Take the quiz on ${quiz.topic}`}>
+              Take quiz
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function History({ results, names }: { results: QuizResult[]; names: Names }) {
+  const [all, setAll] = useState(false);
+  return (
+    <section className={ui.card} aria-label="Quiz history">
+      <h2>Quiz history</h2>
+      {results.length === 0 && <p className={ui.small}>You haven&apos;t taken a quiz yet.</p>}
+      <ul className={styles.list}>
+        {(all ? results : results.slice(0, SHOWN)).map((result, index) => {
+          const percent = Math.round((100 * result.score) / result.total);
+          return (
+            <li key={results.length - index}>
+              <div className={styles.what}>
+                <strong>{result.topic}</strong>
+                <p className={ui.small}>
+                  {result.subject_id !== null &&
+                    names.has(result.subject_id) &&
+                    `${names.get(result.subject_id)}. `}
+                  {fromUtc(result.taken_at)}
+                </p>
+              </div>
+              <label className={styles.score}>
+                {result.score} / {result.total} ({percent}%)
+                <progress value={result.score} max={result.total} />
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      {results.length > SHOWN && (
+        <button type="button" onClick={() => setAll(!all)} className={ui.button}>
+          {all ? "Show fewer" : `Show all ${results.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function Overview({ topic, subjectId }: { topic: string; subjectId: number | null }) {
+  const subjects = useLoad<Subject[]>("/subjects");
+  const unfinished = useLoad<UnfinishedQuiz[]>("/quizzes/unfinished");
+  const history = useLoad<QuizResult[]>("/quizzes/history");
+  const names: Names = new Map(subjects.data?.map((subject) => [subject.id, subject.name]));
+  const error = subjects.error || unfinished.error || history.error;
+
+  function reload() {
+    subjects.reload();
+    unfinished.reload();
+    history.reload();
+  }
+
+  return (
+    <>
+      <h1 className={ui.title}>Quiz</h1>
+      <p className={ui.lead}>
+        Questions are written only from your <Link href="/library">library</Link>, and ones you
+        have already had on a topic are not repeated.
+      </p>
+      {subjects.data && unfinished.data && history.data ? (
+        <>
+          <NewQuiz
+            key={`${subjectId}/${topic}`}
+            subjects={subjects.data}
+            topic={topic}
+            subjectId={subjectId}
+          />
+          <Unfinished quizzes={unfinished.data} names={names} />
+          <History results={history.data} names={names} />
+        </>
+      ) : error ? (
+        <Problem text={error} onRetry={reload} />
+      ) : (
+        <p role="status">Loading your quizzes…</p>
+      )}
+    </>
+  );
+}
+
+export default function Quizzes() {
+  const query = useSearchParams();
+  const id = query.get("id");
+  if (id) return <TakeQuiz key={id} id={id} />;
+  return (
+    <Overview topic={query.get("topic") ?? ""} subjectId={Number(query.get("subject")) || null} />
+  );
+}

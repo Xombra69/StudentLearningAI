@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type SyntheticEvent } from "react";
 import { Stats } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { Subject, SubjectDetail } from "@/lib/api";
 import { dayAndTime, plural } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
+import { quizLink } from "@/lib/quiz";
 import { useLoad } from "@/lib/use-load";
 import PlanForm from "./plan-form";
 import styles from "./subjects.module.css";
@@ -35,8 +37,13 @@ function Topics({ subjectId }: { subjectId: number }) {
               {topic.percent !== null && ` · quiz ${topic.percent}%`}
             </small>
           </span>
-          <span className={`${ui.badge} ${topic.status === "Mastered" ? ui.good : ""}`}>
-            {topic.status}
+          <span className={styles.status}>
+            <span className={`${ui.badge} ${topic.status === "Mastered" ? ui.good : ""}`}>
+              {topic.status}
+            </span>
+            <Link href={quizLink(topic.topic, subjectId)} aria-label={`Quiz on ${topic.topic}`}>
+              Quiz
+            </Link>
           </span>
         </li>
       ))}

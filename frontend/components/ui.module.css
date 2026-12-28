@@ -226,3 +226,44 @@
   margin: 0.35rem 0 0.5rem;
   accent-color: var(--primary);
 }
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0 1rem;
+  border: 0;
+}
+
+.chips legend {
+  margin-bottom: 0.5rem;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.chips label {
+  position: relative;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* The whole box can be clicked. The real button is still there for the keyboard */
+.chips input {
+  position: absolute;
+  opacity: 0;
+}
+
+.chips label:has(:checked) {
+  border-color: var(--primary);
+  color: var(--background);
+  background: var(--primary);
+  font-weight: 600;
+}
+
+.chips label:has(:focus-visible) {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}

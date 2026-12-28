@@ -7,6 +7,7 @@ import { Problem, TodayBar } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { StudySession, Subject, Today } from "@/lib/api";
 import { dayAndTime } from "@/lib/dates";
+import { quizLink } from "@/lib/quiz";
 import { explain, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 import styles from "./study.module.css";
@@ -93,9 +94,12 @@ export default function Study() {
             <p role="alert" className={ui.problem}>
               {error}
             </p>
-            <p className={`${ui.small} ${ui.more}`}>
-              Notes and a quiz about this topic will appear here once those pages are ready.
+            <p className={ui.more}>
+              <Link href={quizLink(session.study_topic, session.subject_id)}>
+                Take a quiz on this topic
+              </Link>
             </p>
+            <p className={ui.small}>Notes on this topic will appear here once that page is ready.</p>
           </section>
         </>
       )}

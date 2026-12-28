@@ -19,6 +19,7 @@ const STUDENT_PAGES = [
   { href: "/library", name: "Library" },
   { href: "/planner", name: "Planner" },
   { href: "/study", name: "Study" },
+  { href: "/quiz", name: "Quiz" },
 ];
 
 function Loading() {

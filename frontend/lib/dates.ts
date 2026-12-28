@@ -1,8 +1,17 @@
 // The backend sends India time without a zone, so it is shown exactly as it arrives.
+// The times of finished quizzes, notes and chat messages are in UTC instead: use fromUtc.
 
 const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 const LONG_DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const UTC_MOMENT = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Kolkata",
+});
 const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** "Tuesday 6 January", or "Today" */
@@ -31,6 +40,11 @@ export function today() {
 export function dayAndTime(value: string) {
   const moment = new Date(value);
   return `${DAY.format(moment).replace(",", "")}, ${TIME.format(moment)}`;
+}
+
+/** "6 Jan 2026, 18:00" in India time from "2026-01-06 12:30:00", which is in UTC */
+export function fromUtc(value: string) {
+  return UTC_MOMENT.format(new Date(`${value.replace(" ", "T")}Z`));
 }
 
 export function plural(count: number, word: string) {

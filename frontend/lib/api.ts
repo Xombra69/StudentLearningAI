@@ -151,6 +151,44 @@ export type StudySession = {
 
 export type Schedule = { unscheduled: { title: string; minutes: number }[] };
 
+export type Quiz = {
+  id: string;
+  topic: string;
+  subject_id: number | null;
+  asked: number;
+  submitted: boolean;
+  questions: { question: string; options: string[] }[];
+  review: {
+    score: number;
+    total: number;
+    percent: number;
+    verdict: string;
+    questions: {
+      question: string;
+      answer: string;
+      explanation: string;
+      given: string | null;
+      correct: boolean;
+    }[];
+  } | null;
+};
+
+export type UnfinishedQuiz = {
+  id: string;
+  topic: string;
+  subject_id: number | null;
+  questions: number;
+  created_at: string;
+};
+
+export type QuizResult = {
+  topic: string;
+  subject_id: number | null;
+  score: number;
+  total: number;
+  taken_at: string;
+};
+
 export type FilesAdded = { files: { name: string; added: boolean; message: string }[] };
 
 export type LibraryFile = { name: string; kind: string; size: number; subject_id: number };
