@@ -1,7 +1,8 @@
 # Study Assistant frontend
 
 Next.js + TypeScript, hosted on Vercel. It has an intro page, a sign-in page, and the
-Today, Subjects and Library pages for students. Everything else is still to be built.
+Today, Subjects, Library, Planner, Study and Profile
+pages for students. Everything else is still to be built.
 
 Run these inside `frontend/`:
 

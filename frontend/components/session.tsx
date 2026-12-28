@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { auth } from "@/lib/firebase";
 import { SessionProvider, useAccount } from "@/lib/session";
+import ProfileLink from "./profile-link";
 import { Problem } from "./ui";
 import styles from "./session.module.css";
 
@@ -16,6 +17,8 @@ const STUDENT_PAGES = [
   { href: "/today", name: "Today" },
   { href: "/subjects", name: "Subjects" },
   { href: "/library", name: "Library" },
+  { href: "/planner", name: "Planner" },
+  { href: "/study", name: "Study" },
 ];
 
 function Loading() {
@@ -37,15 +40,15 @@ function Loading() {
 export default function Session({ children }: { children: ReactNode }) {
   const { view, retry } = useAccount();
   const path = usePathname();
-  const pages = view.kind === "ready" && view.account.role === "student" ? STUDENT_PAGES : [];
+  const account = view.kind === "ready" ? view.account : null;
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <Image src="/logo.svg" alt="Study Assistant" width={240} height={40} priority />
-        {pages.length > 0 && (
+        {account?.role === "student" && (
           <nav aria-label="Pages" className={styles.nav}>
-            {pages.map((page) => (
+            {STUDENT_PAGES.map((page) => (
               <Link
                 key={page.href}
                 href={page.href}
@@ -54,6 +57,9 @@ export default function Session({ children }: { children: ReactNode }) {
                 {page.name}
               </Link>
             ))}
+            <SessionProvider account={account}>
+              <ProfileLink current={path === "/profile"} />
+            </SessionProvider>
           </nav>
         )}
         <button type="button" onClick={() => signOut(auth())} className={styles.signOut}>
@@ -65,9 +71,7 @@ export default function Session({ children }: { children: ReactNode }) {
         {view.kind === "problem" && (
           <Problem text={view.text} onRetry={view.canRetry ? retry : undefined} />
         )}
-        {view.kind === "ready" && (
-          <SessionProvider account={view.account}>{children}</SessionProvider>
-        )}
+        {account && <SessionProvider account={account}>{children}</SessionProvider>}
       </main>
     </div>
   );

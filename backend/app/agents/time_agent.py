@@ -126,7 +126,8 @@ def reminders(tasks, sessions, now, daily_limit=None):
         if days < 0:
             messages.append(f"Overdue: {t['title']}")
         elif days <= 2:
-            messages.append(f"Due in {days} day(s): {t['title']}")
+            when = ("today", "tomorrow", "in 2 days")[days]
+            messages.append(f"Due {when}: {t['title']}")
     missed = 0
     for s in sessions:
         if s["status"] != "planned":
@@ -137,5 +138,5 @@ def reminders(tasks, sessions, now, daily_limit=None):
         elif begin - timedelta(minutes=15) <= now:
             messages.append(f"Study session at {begin:%H:%M}: {s['title']}")
     if missed:
-        messages.append(f"{missed} missed session(s). Update your schedule.")
+        messages.append(f"{missed} missed session{'s' * (missed != 1)}. Update your schedule.")
     return messages

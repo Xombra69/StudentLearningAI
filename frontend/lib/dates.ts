@@ -1,7 +1,31 @@
 // The backend sends India time without a zone, so it is shown exactly as it arrives.
 
 const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const LONG_DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" });
+const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** "Tuesday 6 January", or "Today" */
+export function dayName(value: string) {
+  const day = new Date(value);
+  return day.toDateString() === new Date().toDateString() ? "Today" : LONG_DAY.format(day).replace(",", "");
+}
+
+export function timeOf(value: string) {
+  return TIME.format(new Date(value));
+}
+
+/** "6 Jan 2026" from "2026-01-06" */
+export function dateOf(value: string) {
+  return DATE.format(new Date(`${value}T00:00:00`));
+}
+
+/** Today as "2026-01-06", for the limits of a date box */
+export function today() {
+  const now = new Date();
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
 
 /** "Tue 6 Jan, 18:00" from "2026-01-06T18:00:00" */
 export function dayAndTime(value: string) {

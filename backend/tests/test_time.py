@@ -27,7 +27,7 @@ def test_reminders_for_deadlines_and_sessions():
     sessions, _ = time_agent.build_schedule([A], NOW, time(18, 0), 60)
     planned = [{**sessions[0], "status": "planned"}]
     assert time_agent.reminders([A], planned, datetime(2030, 1, 1, 17, 50)) == [
-        "Due in 1 day(s): A", "Study session at 18:00: A"]
+        "Due tomorrow: A", "Study session at 18:00: A"]
 
 
 def test_task_finishes_with_its_last_session(sid):
@@ -39,3 +39,17 @@ def test_task_finishes_with_its_last_session(sid):
     assert len(db.get_tasks(sid)) == 1
     db.complete_session(sid, sessions[1]["id"], NOW)
     assert db.get_tasks(sid) == []
+
+
+def test_reminders_say_when_something_is_due():
+    from datetime import datetime
+    tasks = [{"title": t, "deadline": d} for t, d in (
+        ("A", "2029-12-31"), ("B", "2030-01-01"), ("C", "2030-01-02"), ("D", "2030-01-03"),
+        ("E", "2030-01-04"))]
+    missed = [{"status": "planned", "start_time": "2029-12-31T10:00", "minutes": 25, "title": "A"}]
+    from app.agents import time_agent
+    now = datetime(2030, 1, 1, 12, 0)
+    assert time_agent.reminders(tasks, missed, now) == [
+        "Overdue: A", "Due today: B", "Due tomorrow: C", "Due in 2 days: D",
+        "1 missed session. Update your schedule."]
+    assert "2 missed sessions." in time_agent.reminders([], missed * 2, now)[-1]

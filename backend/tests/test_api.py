@@ -108,7 +108,7 @@ def test_tasks_schedule_and_study_time(api, sid, finish):
     ok(api.get("/sessions", params={"state": "wrong"}), 422)
     today = ok(api.get("/today"))
     assert (today["studied"], today["limit"], today["due_soon"]) == (25, 120, 1)
-    assert "Due in 1 day(s): Soon" in today["reminders"]
+    assert "Due tomorrow: Soon" in today["reminders"]
 
     ok(api.post(f"/tasks/{soon['id']}/done"), 204)
     assert [t["title"] for t in ok(api.get("/tasks"))] == ["Later"]

@@ -119,6 +119,38 @@ export type PlanResult = {
   messages: { kind: "success" | "info" | "warning"; text: string }[];
 };
 
+export type Profile = {
+  id: number;
+  name: string;
+  course: string;
+  avatar: string;
+  daily_limit: number;
+};
+
+export type Task = {
+  id: number;
+  title: string;
+  subject_id: number | null;
+  deadline: string;
+  due: { state: "overdue" | "today" | "soon" | "later"; days: number };
+  minutes: number;
+  remaining: number;
+};
+
+export type StudySession = {
+  id: number;
+  task_id: number;
+  title: string;
+  topic: string | null;
+  study_topic: string;
+  subject_id: number | null;
+  start_time: string;
+  minutes: number;
+  state: "done" | "missed" | "planned";
+};
+
+export type Schedule = { unscheduled: { title: string; minutes: number }[] };
+
 export type FilesAdded = { files: { name: string; added: boolean; message: string }[] };
 
 export type LibraryFile = { name: string; kind: string; size: number; subject_id: number };

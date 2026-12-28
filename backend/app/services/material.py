@@ -1,4 +1,5 @@
 """Study material and the notes written from it."""
+import unicodedata
 from pathlib import Path
 
 from app.core.errors import RuleError
@@ -9,7 +10,9 @@ TITLE_LENGTH = 80
 
 
 def clean_name(text):
-    return "".join(c for c in text if c.isalnum() or c in " -_").strip()
+    # Marks (M) are parts of letters, such as the vowel signs of Telugu and Hindi
+    return "".join(c for c in text if c.isalnum() or c in " -_"
+                   or unicodedata.category(c).startswith("M")).strip()
 
 
 def pasted_file(title, text):

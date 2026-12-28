@@ -176,3 +176,9 @@ def test_chat_saves_the_question_and_answer(sid, monkeypatch):
     assert reply == "Reply.\n\n*Material searched: a.txt, b.txt*"
     assert [(m["role"], m["message"]) for m in db.get_interactions(sid)] == [
         ("user", "Why?"), ("assistant", reply)]
+
+
+def test_titles_keep_the_vowel_signs_of_indian_scripts():
+    from app.services import material
+    for title in ("\u0c17\u0c23\u0c3f\u0c24\u0c02", "\u0939\u093f\u0928\u094d\u0926\u0940"):
+        assert material.pasted_file(title + "/?", "text")[0] == title + ".txt"

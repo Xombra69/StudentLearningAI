@@ -27,3 +27,17 @@ export function Stats({ items }: { items: { name: string; value: ReactNode; note
     </dl>
   );
 }
+
+export function TodayBar({ today }: { today: { studied: number; limit: number; reached: boolean } }) {
+  return (
+    <div className={styles.today}>
+      <label>
+        Today: {today.studied} of {today.limit} minutes studied
+        <progress value={Math.min(today.studied, today.limit)} max={today.limit} />
+      </label>
+      {today.reached && (
+        <p>You have reached your daily limit. Take a break! You can still carry on if you want to.</p>
+      )}
+    </div>
+  );
+}
