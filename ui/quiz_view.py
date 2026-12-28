@@ -4,27 +4,22 @@ import streamlit as st
 
 from agents import quiz_agent
 from database import db
-
-
-def verdict(percent):
-    if percent >= 75:
-        return "🎉 Great work!"
-    return "💪 Nearly there." if percent >= 60 else "📚 Keep practising. Review the answers below."
+from services import quizzes, subjects as subject_rules
 
 
 def show_review(questions, answers):
-    score, _ = quiz_agent.evaluate(questions, answers)
-    percent = round(100 * score / len(questions))
+    result = quizzes.review(questions, answers)
     left, right = st.columns([1, 3], vertical_alignment="center")
-    left.metric("Your score", f"{score} / {len(questions)}", f"{percent}%",
+    left.metric("Your score", f"{result['score']} / {result['total']}",
+                f"{result['percent']}%",
                 delta_color="off", delta_arrow="off", border=True)
-    right.subheader(verdict(percent))
-    for n, (q, given) in enumerate(zip(questions, answers), start=1):
-        right = given == q["answer"]
+    right.subheader(result["verdict"])
+    for n, q in enumerate(result["questions"], start=1):
+        right = q["correct"]
         with st.expander(f"{'✅' if right else '❌'} Q{n}. {q['question']}",
                          expanded=not right):
             if not right:
-                st.markdown(f"Your answer: {given or 'Not answered'}")
+                st.markdown(f"Your answer: {q['given'] or 'Not answered'}")
             st.markdown(f"**Correct answer:** {q['answer']}")
             st.caption(q["explanation"])
 
@@ -48,7 +43,7 @@ def show():
     prefill = st.session_state.pop("quiz_prefill", None)
     if prefill:
         st.session_state["quiz_topic"] = prefill
-    subjects = {s["id"]: s["name"] for s in db.list_subjects(student_id)}
+    subjects = subject_rules.names(student_id)
     subject_prefill = st.session_state.pop("quiz_prefill_subject", None)
     if subject_prefill in subjects:
         st.session_state["quiz_subject"] = subject_prefill
@@ -59,7 +54,7 @@ def show():
     subject_id = middle.selectbox(
         "Subject", [None, *subjects], key="quiz_subject",
         format_func=lambda i: "All subjects" if i is None else subjects[i])
-    count = right.segmented_control("Number of questions", [5, 10, 15], default=5,
+    count = right.segmented_control("Number of questions", quizzes.SIZES, default=5,
                                     required=True, key="quiz_count")
 
     if st.button("✨ Generate quiz", type="primary") or prefill:

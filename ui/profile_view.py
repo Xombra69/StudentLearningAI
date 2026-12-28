@@ -3,6 +3,7 @@ import html
 import streamlit as st
 
 from database import db
+from services import profiles
 
 AVATARS = {"fox": "🦊", "panda": "🐼", "rocket": "🚀", "moon": "🌙", "owl": "🦉"}
 
@@ -58,13 +59,12 @@ def create_form(key):
                           key=key + "_avatar")
         submitted = st.form_submit_button("Create profile", type="primary")
     if submitted:
-        if name.strip() and course.strip():
-            new_id = db.add_student(name.strip(), course.strip())
-            db.set_avatar(new_id, avatar)
-            st.session_state.student_id = new_id
-            st.rerun()
+        try:
+            st.session_state.student_id = profiles.create(name, course, avatar)
+        except ValueError as error:
+            st.error(str(error))
         else:
-            st.error("Enter both name and course")
+            st.rerun()
 
 
 def show_welcome():
@@ -84,9 +84,7 @@ def show_welcome():
 def show_bubble():
     students = {s["id"]: s for s in db.list_students()}
     current = students[st.session_state.student_id]
-    avatar = current.get("avatar")
-    if avatar not in AVATARS:
-        avatar = "fox"
+    avatar = profiles.avatar_of(current)
     st.markdown(AVATAR_CSS.replace("__EMOJI__", AVATARS[avatar]),
                 unsafe_allow_html=True)
     with st.container(key="avatar"):
@@ -99,11 +97,10 @@ def show_bubble():
             st.session_state.avatar_choice = avatar
             st.radio("Profile picture", list(AVATARS), format_func=AVATARS.get,
                      horizontal=True, key="avatar_choice", on_change=remember_avatar)
-            st.session_state.limit_choice = min(
-                240, max(25, current.get("daily_limit") or 120))
+            st.session_state.limit_choice = profiles.allowed_limit(current)
             st.number_input(
-                "Daily study limit (minutes)", min_value=25, max_value=240, step=5,
-                key="limit_choice", on_change=remember_limit,
+                "Daily study limit (minutes)", min_value=profiles.MIN_LIMIT,
+                max_value=profiles.MAX_LIMIT, step=5, key="limit_choice", on_change=remember_limit,
                 help="You get a break reminder when you reach this. It never blocks you.")
             st.session_state.picker = st.session_state.student_id
             st.selectbox(

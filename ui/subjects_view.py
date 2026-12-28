@@ -5,7 +5,7 @@ import streamlit as st
 from agents import performance_agent, subject_planner
 from database import db
 from rag import library
-from utils import clock
+from services import planner, subjects as subject_rules
 
 STATUS_BADGES = {
     "Not started": ":gray-badge[Not started]",
@@ -15,16 +15,17 @@ STATUS_BADGES = {
 }
 
 
+EXAM_COLORS = {"high": "red", "medium": "orange", "low": "green"}
+
+
 def exam_badge(exam_date):
-    if not exam_date:
-        return ":gray-badge[No exam date]"
-    days = (date.fromisoformat(exam_date) - clock.today()).days
-    if days < 0:
-        return ":gray-badge[Exam passed]"
-    if days == 0:
-        return ":red-badge[Exam today]"
-    color = "red" if days <= 7 else "orange" if days <= 21 else "green"
-    return f":{color}-badge[Exam in {days} day{'s' * (days != 1)}]"
+    exam = subject_rules.exam_status(exam_date)
+    fixed = {"none": ":gray-badge[No exam date]", "passed": ":gray-badge[Exam passed]",
+             "today": ":red-badge[Exam today]"}
+    if exam["state"] in fixed:
+        return fixed[exam["state"]]
+    days = exam["days"]
+    return f":{EXAM_COLORS[exam['urgency']]}-badge[Exam in {days} day{'s' * (days != 1)}]"
 
 
 def quiz_topic(topic, subject_id):
@@ -94,34 +95,14 @@ def show_plan(student_id, subject):
     text = st.text_area("Topics, one per line. Edit, remove or add your own.",
                         key=topics_key, height=220)
     if st.button("Create plan", type="primary", key=f"plan-create-{sid}"):
-        if exam is None:
-            st.error("Choose your exam date first.")
-            return
-        limit = db.get_student(student_id).get("daily_limit") or 120
         try:
             with st.spinner("Building your plan..."):
-                result = subject_planner.create_plan(
-                    student_id, subject, text.splitlines(), exam, minutes, start, limit)
+                result = planner.plan_subject(
+                    student_id, subject, text.splitlines(), exam, minutes, start)
         except ValueError as error:
             st.error(str(error))
             return
-        flash = [("success", f"Plan created: {result['tasks']} tasks and "
-                             f"{result['sessions']} sessions. See them on the Planner page.")]
-        if result["removed"]:
-            flash.append(("info", f"Replaced {result['removed']} tasks from your earlier plan."))
-        if result["skipped"]:
-            flash.append(("info", f"{result['skipped']} topics were already in progress and "
-                                  "were kept as they are."))
-        if result["total"] > result["capacity"]:
-            flash.append(("warning", f"This plan needs {result['total']} minutes but you can "
-                                     f"study about {result['capacity']} before the exam at "
-                                     "your daily limit. Choose fewer topics or less time "
-                                     "per topic."))
-        for name, left in result["unscheduled"].items():
-            flash.append(("warning", f"{name}: {left} minutes do not fit in the next two "
-                                     "weeks. They will be planned when you rebuild the "
-                                     "schedule on the Planner page."))
-        st.session_state[f"plan-flash-{sid}"] = flash
+        st.session_state[f"plan-flash-{sid}"] = planner.plan_messages(result)
         st.session_state.pop(topics_key, None)
         st.rerun()
 

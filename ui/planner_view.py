@@ -1,9 +1,9 @@
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time
 
 import streamlit as st
 
-from agents import time_agent
 from database import db
+from services import planner, subjects as subject_rules
 from utils import clock
 
 
@@ -19,29 +19,23 @@ def show_reminders(student_id):
     [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p {color: #FFD54F;}
     </style>
     """, unsafe_allow_html=True)
-    limit = db.get_student(student_id).get("daily_limit")
-    messages = time_agent.reminders(
-        db.get_tasks(student_id), db.get_sessions(student_id), clock.now(), limit)
-    planner = st.session_state.get("nav_pages", {}).get("Planner")
-    for message in messages:
-        if planner is not None:
-            st.page_link(planner, label=message, icon="⚠️")
+    planner_page = st.session_state.get("nav_pages", {}).get("Planner")
+    for message in planner.reminders(student_id):
+        if planner_page is not None:
+            st.page_link(planner_page, label=message, icon="⚠️")
         else:
             st.warning(message)
 
 
 def due_badge(deadline):
-    days = (date.fromisoformat(deadline) - clock.today()).days
-    if days < 0:
+    due = planner.due_status(deadline)
+    days = due["days"]
+    if due["state"] == "overdue":
         return f":red-badge[Overdue by {-days} day{'s' * (days != -1)}]"
-    if days == 0:
+    if due["state"] == "today":
         return ":orange-badge[Due today]"
-    color = "orange" if days <= 2 else "gray"
+    color = "orange" if due["state"] == "soon" else "gray"
     return f":{color}-badge[Due in {days} day{'s' * (days != 1)}]"
-
-
-def subject_names(student_id):
-    return {s["id"]: s["name"] for s in db.list_subjects(student_id)}
 
 
 def subject_badge(names, row):
@@ -50,12 +44,12 @@ def subject_badge(names, row):
 
 
 def show_tasks(student_id):
-    tasks = db.get_tasks(student_id)
+    tasks = planner.tasks_by_deadline(student_id)
     if not tasks:
         return
-    names = subject_names(student_id)
+    names = subject_rules.names(student_id)
     st.subheader("Your tasks")
-    for task in sorted(tasks, key=lambda t: t["deadline"]):
+    for task in tasks:
         with st.container(border=True):
             c1, c2 = st.columns([4, 1], vertical_alignment="center")
             c1.markdown(f"**{task['title']}** &nbsp; {due_badge(task['deadline'])}"
@@ -68,14 +62,14 @@ def show_tasks(student_id):
 
 
 def show_sessions(student_id):
-    planned = [s for s in db.get_sessions(student_id) if s["status"] == "planned"]
-    names = subject_names(student_id)
+    planned = planner.unfinished_sessions(student_id)
+    names = subject_rules.names(student_id)
     if not planned:
         st.info("No sessions planned yet. Add a task, then build your schedule.")
         return
 
     st.subheader("Planned sessions")
-    now = clock.now()
+    today = clock.today()
     missed_count = 0
     day = box = None
     for s in planned:
@@ -83,13 +77,12 @@ def show_sessions(student_id):
         if begin.date() != day:
             day = begin.date()
             box = st.container(border=True)
-            box.markdown(f"**{'Today' if day == now.date() else f'{day:%A, %d %b}'}**")
-        missed = begin + timedelta(minutes=s["minutes"]) < now
+            box.markdown(f"**{'Today' if day == today else f'{day:%A, %d %b}'}**")
         c1, c2, c3, c4 = box.columns([4, 1, 2, 2], vertical_alignment="center")
         topic = f"  \n:gray[{s['topic']}]" if s.get("topic") else ""
         c1.markdown(f"**{begin:%H:%M}** · {s['title']}{subject_badge(names, s)}{topic}")
         c2.markdown(f":gray[{s['minutes']} min]")
-        if missed:
+        if s["state"] == "missed":
             missed_count += 1
             c3.markdown(":red-badge[Missed]")
         else:
@@ -109,18 +102,18 @@ def show():
                "with breaks, inside your daily limit.")
     student_id = st.session_state.student_id
 
-    limit = db.get_student(student_id).get("daily_limit") or 120
-    studied = time_agent.minutes_today(db.get_sessions(student_id), clock.now())
+    today = planner.study_today(student_id)
+    studied, limit = today["studied"], today["limit"]
     st.progress(min(studied / limit, 1.0),
                 text=f"Today: {studied} of {limit} minutes studied")
     st.caption("Change your daily limit in your profile (top right).")
-    if studied >= limit:
+    if today["reached"]:
         st.warning("You have reached your daily limit. Take a break! "
                    "You can still carry on if you want to.", icon="☕")
 
     with st.form("task", clear_on_submit=True):
         st.markdown("**Add a task**")
-        subjects = subject_names(student_id)
+        subjects = subject_rules.names(student_id)
         c1, c2, c3, c4 = st.columns([3, 2, 2, 2])
         title = c1.text_input("Task", placeholder="e.g. Revise SPARQL")
         subject_id = c2.selectbox(
@@ -129,20 +122,16 @@ def show():
         deadline = c3.date_input("Deadline", min_value=clock.today())
         minutes = c4.number_input("Minutes needed", 10, 600, 60, step=10)
         if st.form_submit_button("Add task", icon=":material/add:", type="primary"):
-            if title.strip():
-                db.add_task(student_id, title.strip(), deadline.isoformat(), int(minutes),
-                            subject_id)
-                st.success("Task added. Now update the schedule.")
+            try:
+                planner.add_task(student_id, title, deadline, minutes, subject_id)
+            except ValueError as error:
+                st.error(str(error))
             else:
-                st.error("Enter a task name.")
+                st.success("Task added. Now update the schedule.")
 
     show_tasks(student_id)
 
-    pending = db.get_tasks(student_id)
-    names = subject_names(student_id)
-    titles = {t["id"]: t["title"] + (f" ({names[t['subject_id']]})"
-                                     if t["subject_id"] in names else "")
-              for t in pending}
+    titles = planner.task_labels(student_id)
     with st.container(border=True):
         chosen = st.multiselect(
             "Tasks to schedule", list(titles), default=list(titles),
@@ -155,8 +144,7 @@ def show():
                 st.error("Choose at least one task to schedule.")
             else:
                 with st.spinner("Planning your sessions and their topics..."):
-                    unscheduled = time_agent.replan(
-                        student_id, start, limit, task_ids=set(chosen))
+                    unscheduled = planner.build_schedule(student_id, chosen, start)
                 for name, left in unscheduled.items():
                     st.error(f"{name}: {left} minutes don't fit. "
                              "Extend the deadline or reduce the work.")

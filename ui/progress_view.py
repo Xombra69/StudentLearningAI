@@ -1,11 +1,10 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import streamlit as st
 
-from agents import performance_agent, recommendation_agent
-from database import db
+from agents import recommendation_agent
+from services import progress, subjects as subject_rules
 from ui import planner_view
-from utils import clock
 
 LEVEL_COLORS = {"Weak": "red", "Developing": "orange", "Strong": "green"}
 SESSION_BADGES = {"done": ":green-badge[Done]", "planned": ":gray-badge[Planned]",
@@ -41,11 +40,7 @@ def show_next_step(student_id, result):
             go("Quiz")
 
 
-def show_topics(topics, history):
-    attempts_by_topic = {}
-    for quiz in history:
-        attempts_by_topic.setdefault(quiz["topic"].casefold(), []).append(quiz)
-
+def show_topics(topics, attempts_by_topic):
     st.subheader("Topics")
     st.caption("Weakest first. Below 60% is Weak, 75% and above is Strong.")
     for t in topics:
@@ -54,7 +49,7 @@ def show_topics(topics, history):
             st.markdown(f"**{t['topic']}** &nbsp; :{color}-badge[{t['level']}]")
             st.progress(t["percent"] / 100,
                         text=f"{t['percent']}% · {t['correct']} of {t['total']} correct")
-            attempts = attempts_by_topic.get(t["topic"].casefold(), [])
+            attempts = attempts_by_topic[t["topic"]]
             with st.expander(f"Quiz scores ({len(attempts)})"):
                 st.dataframe(
                     [{"Taken": a["taken_at"][:16],
@@ -65,49 +60,28 @@ def show_topics(topics, history):
                         "Result", format="percent", min_value=0, max_value=1)})
 
 
-def session_state(session, now):
-    if session["status"] == "done":
-        return "done"
-    end = datetime.fromisoformat(session["start_time"]) + timedelta(
-        minutes=session["minutes"])
-    return "missed" if end < now else "planned"
-
-
 def show_plan(student_id, subject_id=None):
-    tasks = [t for t in db.get_all_tasks(student_id)
-             if subject_id is None or t["subject_id"] == subject_id]
-    if not tasks:
+    plan = progress.study_plan(student_id, subject_id)
+    if not plan["tasks"]:
         return
-    now = clock.now()
-    task_ids = {t["id"] for t in tasks}
-    sessions = [s for s in db.get_sessions(student_id) if s["task_id"] in task_ids]
-    by_task = {}
-    for s in sessions:
-        by_task.setdefault(s["task_id"], []).append(s)
-
     st.subheader("Study plan progress")
-    done_total = sum(s["status"] == "done" for s in sessions)
-    st.caption(f"{done_total} of {len(sessions)} planned sessions done")
-    for task in tasks:
-        mine = by_task.get(task["id"], [])
-        finished = task["status"] == "done"
-        fraction = 1.0 if finished else min(task["done_minutes"] / task["minutes"], 1.0)
-        done_here = sum(s["status"] == "done" for s in mine)
+    st.caption(f"{plan['sessions_done']} of {plan['sessions']} planned sessions done")
+    for task in plan["tasks"]:
+        sessions = task["sessions"]
         with st.container(border=True):
-            badge = (":green-badge[Done]" if finished
+            badge = (":green-badge[Done]" if task["finished"]
                      else planner_view.due_badge(task["deadline"]))
             st.markdown(f"**{task['title']}** &nbsp; {badge}")
-            st.progress(fraction,
+            st.progress(task["fraction"],
                         text=f"{task['done_minutes']} of {task['minutes']} min studied "
-                             f"· {done_here} of {len(mine)} sessions done")
-            if mine:
-                with st.expander(f"Sessions ({len(mine)})"):
-                    for s in mine:
+                             f"· {task['sessions_done']} of {len(sessions)} sessions done")
+            if sessions:
+                with st.expander(f"Sessions ({len(sessions)})"):
+                    for s in sessions:
                         begin = datetime.fromisoformat(s["start_time"])
-                        badge = SESSION_BADGES[session_state(s, now)]
                         label = f" · {s['topic']}" if s.get("topic") else ""
                         st.markdown(f"{begin:%d %b, %H:%M} · {s['minutes']} min{label} "
-                                    f"&nbsp; {badge}")
+                                    f"&nbsp; {SESSION_BADGES[s['state']]}")
 
 
 def show():
@@ -115,7 +89,7 @@ def show():
     st.caption("How you are doing in each topic and in your study plan.")
     student_id = st.session_state.student_id
 
-    subjects = {s["id"]: s["name"] for s in db.list_subjects(student_id)}
+    subjects = subject_rules.names(student_id)
     if st.session_state.get("progress_subject") not in subjects:
         st.session_state.pop("progress_subject", None)       # all subjects
     if subjects:
@@ -125,20 +99,18 @@ def show():
     else:
         subject_id = None
 
-    result = performance_agent.analyse(student_id, subject_id)
+    info = progress.overview(student_id, subject_id)
+    result, average = info["analysis"], info["average"]
     topics = result["topics"]
-    correct = sum(t["correct"] for t in topics)
-    total = sum(t["total"] for t in topics)
     a, b, c = st.columns(3)
-    a.metric("Average score", f"{round(100 * correct / total)}%" if total else "–",
+    a.metric("Average score", f"{average}%" if average is not None else "–",
              border=True)
     b.metric("Topics tested", len(topics), border=True)
     c.metric("Questions asked in chat", result["questions_asked"], border=True)
 
     if topics:
         show_next_step(student_id, result)
-        show_topics(topics, [q for q in db.get_quiz_history(student_id)
-                             if subject_id is None or q["subject_id"] == subject_id])
+        show_topics(topics, info["attempts"])
     else:
         st.info("Take a quiz to see your topic progress.")
         if st.button("🎯 Open Quiz", type="primary"):

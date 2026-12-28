@@ -2,26 +2,23 @@ import streamlit as st
 
 from database import db
 from rag import library
+from services import material
+from services import subjects as subject_rules
 
 ICONS = {"pdf": "📕", "docx": "📘", "txt": "📄", "md": "📝"}
-
-
-def clean_name(text):
-    return "".join(c for c in text if c.isalnum() or c in " -_").strip()
 
 
 def new_subject_form(student_id, key):
     with st.form(key, clear_on_submit=True, border=False):
         name = st.text_input("Subject name", placeholder="e.g. Social Network Analysis")
         if st.form_submit_button("Create subject", type="primary"):
-            name = name.strip()
-            if not name:
-                st.error("Enter a subject name.")
-            elif name.casefold() in {s["name"].casefold() for s in db.list_subjects(student_id)}:
-                st.error(f"You already have a subject called {name}.")
-            else:
+            try:
                 # Picked up before the dropdown is drawn on the next run
-                st.session_state["library_subject_new"] = db.add_subject(student_id, name)
+                st.session_state["library_subject_new"] = subject_rules.create(
+                    student_id, name)
+            except ValueError as error:
+                st.error(str(error))
+            else:
                 st.rerun()
 
 
@@ -51,11 +48,10 @@ def add_section(student_id, subjects):
             title = st.text_input("Title")
             text = st.text_area("Notes", height=200)
             if st.form_submit_button("Save notes", type="primary"):
-                safe = clean_name(title)
-                if safe and text.strip():
-                    new_files = [(safe + ".txt", text.encode("utf-8"))]
-                else:
-                    st.error("Enter a title and some notes")
+                try:
+                    new_files = [material.pasted_file(title, text)]
+                except ValueError as error:
+                    st.error(str(error))
         for name, data in new_files:
             with st.spinner(f"Reading {name}..."):
                 ok, message = library.add_file(student_id, subject_id, name, data)
@@ -94,13 +90,12 @@ def show_subject(student_id, subject, subjects):
             with st.form(f"rename-{subject['id']}", border=False):
                 name = st.text_input("Name", value=subject["name"])
                 if st.form_submit_button("Rename"):
-                    taken = {s["name"].casefold() for s in db.list_subjects(student_id)
-                             if s["id"] != subject["id"]}
-                    if name.strip() and name.strip().casefold() not in taken:
-                        db.rename_subject(subject["id"], name.strip())
-                        st.rerun()
+                    try:
+                        subject_rules.rename(student_id, subject["id"], name)
+                    except ValueError as error:
+                        st.error(str(error))
                     else:
-                        st.error("Choose a name you are not already using.")
+                        st.rerun()
             st.divider()
             st.write(f"Deleting removes the subject and its {len(files)} file(s).")
             if st.button("Delete subject", type="primary", key=f"del-{subject['id']}"):

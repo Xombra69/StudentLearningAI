@@ -1,7 +1,6 @@
 import hashlib
 import html
 import json
-from pathlib import Path
 
 import markdown
 import streamlit as st
@@ -9,9 +8,7 @@ import streamlit.components.v1 as components
 
 from agents import notes_agent
 from database import db
-from rag import library
-
-TYPES = (".pdf", ".docx", ".txt", ".md")
+from services import material, subjects as subject_rules
 
 PAGE = """
 <style>
@@ -124,22 +121,17 @@ def note_key(student_id, content):
     return f"{student_id}-{hashlib.md5(content.encode('utf-8')).hexdigest()[:12]}"
 
 
-def file_name(title):
-    safe = "".join(c for c in title if c.isalnum() or c in " -_").strip()
-    return (safe or "notes") + ".md"
-
-
 def show():
     st.header(":material/edit_note: Study Notes")
     st.caption("Turn your study material into clear notes. Select text to highlight "
                "or underline it.")
     student_id = st.session_state.get("student_id")
-    subjects = {s["id"]: s["name"] for s in db.list_subjects(student_id)}
+    subjects = subject_rules.names(student_id)
     if st.session_state.get("notes_subject") not in subjects:
         st.session_state.pop("notes_subject", None)      # all subjects
     subject_id = st.session_state.get("notes_subject")
-    all_files = [f["name"] for f in library.list_files(student_id)]
-    files = sorted({f["name"] for f in library.list_files(student_id, subject_id)})
+    all_files = material.file_names(student_id)
+    files = material.file_names(student_id, subject_id)
 
     # Arriving from the Progress page: fill in the topic and start writing
     prefill = st.session_state.pop("notes_prefill", None)
@@ -148,9 +140,8 @@ def show():
     if auto:
         st.session_state["notes_topic"] = prefill
         subject_id = subject_prefill if subject_prefill in subjects else None
-        files = sorted({f["name"] for f in library.list_files(student_id, subject_id)})
-        if not files:
-            subject_id, files = None, sorted(set(all_files))
+        subject_id = material.scope_of(student_id, subject_id)
+        files = material.file_names(student_id, subject_id)
         st.session_state["notes_subject"] = subject_id
         st.session_state["notes_files"] = files
     elif "notes_files" in st.session_state:
@@ -189,9 +180,9 @@ def show():
                     if not content:
                         st.warning("No text was found for that selection.")
                     else:
-                        title = topic.strip() or ", ".join(Path(c).stem for c in chosen)
                         st.session_state.draft_notes = {
-                            "student": student_id, "title": title[:80],
+                            "student": student_id,
+                            "title": material.notes_title(topic, chosen),
                             "content": content, "truncated": truncated}
 
     draft = st.session_state.get("draft_notes")
@@ -203,11 +194,11 @@ def show():
         annotated(draft["content"], note_key(student_id, draft["content"]))
         left, right = st.columns(2)
         if left.button("💾 Save notes"):
-            db.save_note(student_id, draft["title"], draft["content"])
+            material.save_notes(student_id, draft["title"], draft["content"])
             del st.session_state["draft_notes"]
             st.rerun()
         right.download_button("⬇️ Download", draft["content"],
-                              file_name=file_name(draft["title"]), mime="text/markdown")
+                              file_name=material.notes_file_name(draft["title"]), mime="text/markdown")
 
     saved = db.get_notes(student_id)
     if saved:
@@ -217,7 +208,7 @@ def show():
                 annotated(note["content"], note_key(student_id, note["content"]))
                 a, b = st.columns(2)
                 a.download_button("⬇️ Download", note["content"],
-                                  file_name=file_name(note["title"]),
+                                  file_name=material.notes_file_name(note["title"]),
                                   mime="text/markdown", key=f"dl{note['id']}")
                 if b.button("🗑️ Delete", key=f"del{note['id']}"):
                     db.delete_note(note["id"])

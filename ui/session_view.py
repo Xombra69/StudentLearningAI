@@ -1,25 +1,14 @@
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import streamlit as st
 
 from agents import notes_agent, quiz_agent
 from database import db
 from rag import library
+from services import material, planner, quizzes, subjects
+from services.planner import session_topic
 from ui import notes_view, quiz_view
-from utils import clock
-
-
-def upcoming(student_id):
-    """Planned sessions that have not ended yet, soonest first."""
-    now = clock.now()
-    return [s for s in db.get_sessions(student_id)
-            if s["status"] == "planned"
-            and datetime.fromisoformat(s["start_time"]) + timedelta(minutes=s["minutes"]) >= now]
-
-
-def session_topic(session):
-    return session.get("topic") or session["title"]
 
 
 def label(session):
@@ -27,14 +16,8 @@ def label(session):
     return f"{begin:%a %d %b, %H:%M} · {session['title']} · {session_topic(session)}"
 
 
-def scope_of(student_id, subject_id):
-    """The session's subject, or every subject if that subject has no files."""
-    return subject_id if library.list_files(student_id, subject_id) else None
-
-
 def show_notes(student_id, topic, subject_id=None):
-    saved = next((n for n in db.get_notes(student_id)
-                  if n["title"].casefold() == topic[:80].casefold()), None)
+    saved = material.saved_notes_on(student_id, topic)
     cache = st.session_state.setdefault("study_notes", {})
     key = (student_id, topic.casefold())
     content = saved["content"] if saved else cache.get(key)
@@ -51,7 +34,7 @@ def show_notes(student_id, topic, subject_id=None):
                 with st.spinner("Writing notes..."):
                     content, _ = notes_agent.generate_notes(
                         student_id, None, topic,
-                        subject_id=scope_of(student_id, subject_id))
+                        subject_id=material.scope_of(student_id, subject_id))
             except Exception as error:
                 st.error(f"Could not write the notes. Try again. ({error})")
                 return
@@ -66,7 +49,7 @@ def show_notes(student_id, topic, subject_id=None):
     if saved:
         st.caption("Saved in your Notes page.")
     elif st.button("💾 Save to my notes", key="study_save"):
-        db.save_note(student_id, topic[:80], content)
+        material.save_notes(student_id, topic, content)
         st.rerun()
 
 
@@ -75,13 +58,13 @@ def show_quiz(student_id, topic, subject_id=None):
     key = (student_id, topic.casefold())
     quiz = store.get(key)
 
-    count = st.segmented_control("Number of questions", [5, 10, 15], default=5,
+    count = st.segmented_control("Number of questions", quizzes.SIZES, default=5,
                                  required=True, key="study_count")
     if st.button("✨ Generate quiz", type="primary", key="study_generate"):
         try:
             with st.spinner(f"Writing {count} questions..."):
                 questions = quiz_agent.generate_quiz(
-                    topic, count, student_id, scope_of(student_id, subject_id))
+                    topic, count, student_id, material.scope_of(student_id, subject_id))
         except Exception as error:
             st.error(f"Could not create a quiz. Try again. ({error})")
             return
@@ -117,7 +100,7 @@ def show():
     st.caption("Notes and a quiz on the topic of a session you planned.")
     student_id = st.session_state.student_id
 
-    sessions = upcoming(student_id)
+    sessions = planner.upcoming_sessions(student_id)
     if not sessions:
         st.info("No upcoming sessions. Add a task and build your schedule first.")
         st.page_link(st.session_state.nav_pages["Planner"], label="Go to Planner",
@@ -136,8 +119,7 @@ def show():
     with st.container(border=True):
         left, right = st.columns([3, 1], vertical_alignment="center")
         left.subheader(topic)
-        subject = next((s["name"] for s in db.list_subjects(student_id)
-                        if s["id"] == session.get("subject_id")), None)
+        subject = subjects.names(student_id).get(session.get("subject_id"))
         left.caption(f"{subject + ' · ' if subject else ''}{session['title']} · "
                      f"{begin:%A %d %b, %H:%M} · {session['minutes']} min")
         if right.button("Mark done", icon=":material/check:", type="primary",
@@ -145,7 +127,7 @@ def show():
             db.complete_session(session["id"])
             st.rerun()
 
-    core = topic.removeprefix("Revision: ")   # a revision quiz counts for its topic
+    core = planner.study_topic(session)
     notes_tab, quiz_tab = st.tabs(["📝 Notes", "🎯 Quiz"])
     with notes_tab:
         show_notes(student_id, core, session.get("subject_id"))

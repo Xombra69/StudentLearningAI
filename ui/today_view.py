@@ -1,11 +1,10 @@
 import uuid
-from datetime import date
 
 import streamlit as st
 
-from agents import time_agent
 from coordinator import coordinator
 from database import db
+from services import progress
 from utils import clock
 
 ICONS = {"Practice": "🎯", "Revision": "🔁", "Explanation": "💡", "Progression": "🚀"}
@@ -17,20 +16,15 @@ def greeting(hour):
     return "Good afternoon" if hour < 17 else "Good evening"
 
 
-def show_stats(student_id, student, now):
-    limit = student.get("daily_limit") or coordinator.DEFAULT_LIMIT
-    studied = time_agent.minutes_today(db.get_sessions(student_id), now)
-    due_soon = sum((date.fromisoformat(t["deadline"]) - now.date()).days <= 2
-                   for t in db.get_tasks(student_id))
-    history = db.get_quiz_history(student_id)
-    total = sum(q["total"] for q in history)
-    average = f"{round(100 * sum(q['score'] for q in history) / total)}%" if total else "–"
+def show_stats(student_id, now):
+    stats = progress.today_stats(student_id, now)
+    average = f"{stats['average']}%" if stats["average"] is not None else "–"
 
     a, b, c, d = st.columns(4)
-    a.metric("Studied today", f"{studied} min", border=True,
-             help=f"Your daily limit is {limit} minutes")
-    b.metric("Tasks due soon", due_soon, border=True, help="Due in the next 2 days")
-    c.metric("Quizzes taken", len(history), border=True)
+    a.metric("Studied today", f"{stats['studied']} min", border=True,
+             help=f"Your daily limit is {stats['limit']} minutes")
+    b.metric("Tasks due soon", stats["due_soon"], border=True, help="Due in the next 2 days")
+    c.metric("Quizzes taken", stats["quizzes"], border=True)
     d.metric("Average score", average, border=True)
 
 
@@ -40,7 +34,7 @@ def show():
     now = clock.now()
     st.header(f"{greeting(now.hour)}, {student['name'].split()[0]} 👋")
     st.caption("Tell me how much time you have and the agents will pick your best next step.")
-    show_stats(student_id, student, now)
+    show_stats(student_id, now)
 
     with st.container(border=True):
         st.subheader("What should I do now?")
