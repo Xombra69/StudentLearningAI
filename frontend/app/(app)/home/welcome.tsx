@@ -7,17 +7,17 @@ import { useSession } from "@/lib/session";
 
 const ROLES = { student: "Student", faculty: "Faculty", admin: "Administrator" };
 
-/** Sends students to their first page. The other roles have no pages yet. */
+/** Sends people to the first page of their role. Faculty have no pages yet. */
 export default function Welcome() {
   const { account } = useSession();
   const router = useRouter();
-  const isStudent = account.role === "student";
+  const first = { student: "/today", admin: "/people", faculty: null }[account.role];
 
   useEffect(() => {
-    if (isStudent) router.replace("/today");
-  }, [isStudent, router]);
+    if (first) router.replace(first);
+  }, [first, router]);
 
-  if (isStudent) return <p role="status">Opening your study page…</p>;
+  if (first) return <p role="status">Opening your first page…</p>;
   return (
     <>
       <h1 className={ui.title}>Hello, {account.name}</h1>

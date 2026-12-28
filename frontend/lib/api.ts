@@ -242,3 +242,46 @@ export type Advice = {
 export type FilesAdded = { files: { name: string; added: boolean; message: string }[] };
 
 export type LibraryFile = { name: string; kind: string; size: number; subject_id: number };
+
+// ---- For administrators ----
+
+export type Person = {
+  id: number;
+  name: string;
+  email: string;
+  role: Account["role"];
+  active: boolean;
+  can_sign_in: boolean;
+  programme: string;
+  year: number | null;
+  roll_number: string | null;
+  department: string;
+};
+
+export type NewPerson = Person & { email_sent: boolean };
+
+export type Course = {
+  id: number;
+  code: string;
+  name: string;
+  term: string;
+  students: number;
+  faculty: number;
+};
+
+export type Exam = {
+  id: number;
+  name: string;
+  type: string;
+  exam_date: string | null;
+  max_marks: number;
+};
+
+export type CourseMember = Pick<Person, "id" | "name" | "email" | "role" | "active" | "roll_number">;
+
+export type CourseDetail = Course & { people: CourseMember[]; exams: Exam[] };
+
+export type CoursePeopleAdded = {
+  course: CourseDetail;
+  problems: { email: string; message: string }[];
+};

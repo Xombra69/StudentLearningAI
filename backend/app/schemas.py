@@ -9,6 +9,8 @@ from app.services import profiles
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 RecordId = Annotated[int, Field(ge=1, lt=2**63)]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
+StudyYear = Annotated[int, Field(ge=1, le=10)]
 
 
 class Request(BaseModel):
@@ -131,12 +133,38 @@ class PersonCreate(Request):
     name: Name
     email: Email
     role: Literal["student", "faculty", "admin"]
-    programme: str = Field("", max_length=100, description="For students, such as BSc")
+    programme: ShortText = Field("", description="For students, such as BSc")
+    year: StudyYear | None = Field(None, description="For students")
+    roll_number: ShortText = Field("", description="For students")
+    department: ShortText = Field("", description="For faculty")
 
 
 class PersonUpdate(Request):
+    """Leave a field out to keep it. Only a student has a programme, year and roll number,
+    and only faculty have a department."""
     name: Name | None = None
     active: bool | None = None
+    programme: ShortText | None = None
+    year: StudyYear | None = None
+    roll_number: ShortText | None = None
+    department: ShortText | None = None
+
+
+class CourseInput(Request):
+    code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
+    name: Name
+    term: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] = ""
+
+
+class CoursePeople(Request):
+    emails: list[Email] = Field(min_length=1, max_length=500)
+
+
+class ExamInput(Request):
+    name: Name
+    type: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+    max_marks: float = Field(gt=0, le=1000, multiple_of=0.5)
+    exam_date: date | None = None
 
 
 # ---- Responses ----
@@ -151,10 +179,52 @@ class PersonRecord(Account):
     email: str
     active: bool
     can_sign_in: bool
+    programme: str
+    year: int | None
+    roll_number: str | None
+    department: str
 
 
 class NewPerson(PersonRecord):
     email_sent: bool
+
+
+class CourseRecord(BaseModel):
+    id: int
+    code: str
+    name: str
+    term: str
+    students: int
+    faculty: int
+
+
+class CourseMember(Account):
+    email: str
+    active: bool
+    roll_number: str | None
+
+
+class ExamRecord(BaseModel):
+    id: int
+    name: str
+    type: str
+    exam_date: date | None
+    max_marks: float
+
+
+class CourseDetail(CourseRecord):
+    people: list[CourseMember]
+    exams: list[ExamRecord]
+
+
+class EmailProblem(BaseModel):
+    email: str
+    message: str
+
+
+class CoursePeopleAdded(BaseModel):
+    course: CourseDetail
+    problems: list[EmailProblem]
 
 
 class Job(BaseModel):

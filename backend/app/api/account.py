@@ -24,13 +24,13 @@ def list_people(admin: Admin, role: Literal["student", "faculty", "admin"] | Non
 @router.post("/admin/people", response_model=NewPerson, status_code=201, tags=["Administrator"])
 def add_person(admin: Admin, new: PersonCreate):
     """Create an account. Firebase emails the person a link for choosing a password."""
-    return accounts.add(admin["id"], new.name, new.email, new.role, new.programme)
+    return accounts.add(admin["id"], **new.model_dump())
 
 
 @router.patch("/admin/people/{person_id}", response_model=PersonRecord, tags=["Administrator"])
 def change_person(admin: Admin, person_id: RecordId, change: PersonUpdate):
-    """Correct a name, or switch an account off or on."""
-    return accounts.change(admin["id"], person_id, change.name, change.active)
+    """Correct someone's details, or switch their account off or on."""
+    return accounts.change(admin["id"], person_id, **change.model_dump(exclude_unset=True))
 
 
 @router.post("/admin/people/{person_id}/invite", status_code=204, tags=["Administrator"])

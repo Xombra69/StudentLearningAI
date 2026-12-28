@@ -1,0 +1,139 @@
+"use client";
+
+import { useState, type SyntheticEvent } from "react";
+import admin from "@/components/admin.module.css";
+import Confirm from "@/components/confirm";
+import ui from "@/components/ui.module.css";
+import type { Person } from "@/lib/api";
+import { explain, useSession } from "@/lib/session";
+import { RoleFields, roleDetails } from "./details";
+
+const ROLES = { student: "Student", faculty: "Faculty", admin: "Administrator" };
+
+type Props = { person: Person; onChange: (person: Person) => void };
+
+function Edit({ person, onChange }: Props) {
+  const { account, request } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState({ ok: true, text: "" });
+
+  async function run(work: () => Promise<string>) {
+    setBusy(true);
+    setMessage({ ok: true, text: "" });
+    try {
+      setMessage({ ok: true, text: await work() });
+    } catch (problem) {
+      setMessage({ ok: false, text: explain(problem) });
+    }
+    setBusy(false);
+  }
+
+  const change = async (body: object) =>
+    onChange(await request<Person>(`/admin/people/${person.id}`, "PATCH", body));
+
+  function save(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    run(async () => {
+      await change({ name: String(data.get("name")).trim(), ...roleDetails(person.role, data) });
+      return "Saved.";
+    });
+  }
+
+  return (
+    <div className={admin.edit}>
+      <form onSubmit={save} className={admin.form}>
+        <label className={ui.field}>
+          Full name
+          <input name="name" required maxLength={100} defaultValue={person.name} autoComplete="off" />
+        </label>
+        <RoleFields role={person.role} person={person} />
+        <div className={ui.row}>
+          <button type="submit" disabled={busy} className={ui.primary}>
+            Save
+          </button>
+        </div>
+      </form>
+      <div className={ui.row}>
+        {person.active && person.can_sign_in && (
+          <button
+            type="button"
+            className={ui.button}
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await request(`/admin/people/${person.id}/invite`, "POST");
+                return `A password email is on its way to ${person.email}.`;
+              })
+            }
+          >
+            Send password email
+          </button>
+        )}
+        {!person.active ? (
+          <button
+            type="button"
+            className={ui.button}
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await change({ active: true });
+                return "The account is on again.";
+              })
+            }
+          >
+            Switch account on
+          </button>
+        ) : (
+          person.id !== account.id && (
+            <Confirm
+              label="Switch account off"
+              question={`${person.name} will be signed out and cannot sign in. Nothing is deleted, and you can switch the account on again.`}
+              yes="Switch off"
+              busy={busy}
+              onYes={() =>
+                run(async () => {
+                  await change({ active: false });
+                  return "The account is off.";
+                })
+              }
+            />
+          )
+        )}
+      </div>
+      <p role={message.ok ? "status" : "alert"} className={message.ok ? ui.success : ui.problem}>
+        {message.text}
+      </p>
+    </div>
+  );
+}
+
+export default function PersonRow({ person, onChange }: Props) {
+  const [open, setOpen] = useState(false);
+  const details = [
+    person.roll_number,
+    person.programme,
+    person.year && `Year ${person.year}`,
+    person.department,
+  ].filter(Boolean);
+  return (
+    <li>
+      <div className={admin.line}>
+        <span className={admin.who}>
+          {person.name}
+          <small>{person.email}</small>
+          {details.length > 0 && <small>{details.join(" · ")}</small>}
+        </span>
+        <span className={ui.row}>
+          {!person.active && <span className={`${ui.badge} ${ui.bad}`}>Switched off</span>}
+          {!person.can_sign_in && <span className={ui.badge}>No sign-in yet</span>}
+          <span className={ui.badge}>{ROLES[person.role]}</span>
+        </span>
+      </div>
+      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary aria-label={`Details of ${person.name}`}>Details</summary>
+        {open && <Edit person={person} onChange={onChange} />}
+      </details>
+    </li>
+  );
+}

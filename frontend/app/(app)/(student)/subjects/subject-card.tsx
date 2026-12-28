@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type SyntheticEvent } from "react";
+import Section from "@/components/section";
 import { Stats } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { Subject, SubjectDetail } from "@/lib/api";
@@ -97,17 +98,6 @@ function Details({ subject, onChange }: Omit<Props, "files">) {
         {message.text}
       </p>
     </form>
-  );
-}
-
-/** A part that opens, and only loads what it needs once it is open. */
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details className={ui.more} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{title}</summary>
-      {open && <div>{children}</div>}
-    </details>
   );
 }
 

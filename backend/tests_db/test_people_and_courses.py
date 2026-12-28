@@ -79,10 +79,23 @@ def test_only_the_courses_faculty_change_marks(acting, w, who, rows):
         assert q("UPDATE app.exam_marks SET marks = 41 WHERE id = %s", (w.mark,)).rowcount == rows
 
 
+@pytest.mark.parametrize("who, rows", [("admin", 1), ("teacher", 0), ("teacher2", 0), ("s1", 0),
+                                       ("b_admin", 0), (None, 0)])
+def test_only_administrators_set_up_exams(acting, w, who, rows):
+    person = who and getattr(w, who)
+    with acting(person) as q:
+        assert q("UPDATE app.exams SET max_marks = 60 WHERE id = %s", (w.exam,)).rowcount == rows
+        assert q("DELETE FROM app.exams WHERE name = 'nothing'").rowcount == 0
+    if who != "admin":
+        refused(acting, person, errors.InsufficientPrivilege,
+                "INSERT INTO app.exams (institution_id, course_id, name, type, max_marks) "
+                "VALUES (%s, %s, 'New', 'written', 10)", (w.a, w.c1))
+
+
 def test_marks_are_checked(acting, w):
     refused(acting, w.teacher, errors.CheckViolation,
             "UPDATE app.exam_marks SET marks = 51 WHERE id = %s", (w.mark,))
-    refused(acting, w.teacher, errors.CheckViolation,
+    refused(acting, w.admin, errors.CheckViolation,
             "UPDATE app.exams SET max_marks = 39 WHERE id = %s", (w.exam,))
     refused(acting, w.teacher, errors.CheckViolation,
             "UPDATE app.exam_marks SET absent = true WHERE id = %s", (w.mark,))

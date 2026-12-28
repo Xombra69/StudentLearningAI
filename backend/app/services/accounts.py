@@ -10,8 +10,12 @@ from app.database import db
 
 log = logging.getLogger("uvicorn.error")
 PROFILES = {"student": "student_profiles", "faculty": "faculty_profiles"}
-PERSON = ("SELECT id, name, email, role, active, firebase_uid IS NOT NULL AS can_sign_in "
-          "FROM app.users")
+DETAILS = {"student": ("programme", "year", "roll_number"), "faculty": ("department",)}
+PERSON = ("SELECT * FROM (SELECT u.id, u.name, u.email, u.role, u.active, "
+          "u.firebase_uid IS NOT NULL AS can_sign_in, coalesce(s.programme, '') AS programme, "
+          "s.year, s.roll_number, coalesce(f.department, '') AS department FROM app.users u "
+          "LEFT JOIN app.student_profiles s ON s.user_id = u.id "
+          "LEFT JOIN app.faculty_profiles f ON f.user_id = u.id) people")
 
 
 def signed_in(uid):
@@ -39,7 +43,7 @@ def _uid(conn, person_id):
                         (person_id,)).fetchone()["firebase_uid"]
 
 
-def add(admin_id, name, email, role, programme=""):
+def add(admin_id, name, email, role, **details):
     """Create an account and email a link for choosing a password."""
     try:
         with db.get_connection(admin_id) as conn:
@@ -48,21 +52,42 @@ def add(admin_id, name, email, role, programme=""):
                 "INSERT INTO app.users (institution_id, name, email, role) "
                 "VALUES (app.my_institution(), %s, %s, %s) RETURNING id",
                 (name, email, role)).fetchone()["id"]
-            add_profile(conn, person_id, role, programme)
+            # A new teacher's form may still hold a programme. It means nothing, so leave it out
+            kept = {k: v for k, v in details.items() if k in DETAILS.get(role, ())}
+            add_profile(conn, person_id, role, kept)
             connect(conn, person_id, email)
             person = _person(conn, person_id)
-    except UniqueViolation:
-        raise RuleError("That email address already has an account.") from None
+    except UniqueViolation as error:
+        raise RuleError(_already_used(error)) from None
     return {**person, "email_sent": send_invitation(email)}
 
 
-def add_profile(conn, person_id, role, programme=""):
+def _already_used(error):
+    if "roll_number" in (error.diag.constraint_name or ""):
+        return "Another student already has that roll number."
+    return "That email address already has an account."
+
+
+def add_profile(conn, person_id, role, details):
     if role in PROFILES:
         conn.execute(f"INSERT INTO app.{PROFILES[role]} (user_id, institution_id) "
                      "SELECT id, institution_id FROM app.users WHERE id = %s", (person_id,))
-    if role == "student" and programme:
-        conn.execute("UPDATE app.student_profiles SET programme = %s WHERE user_id = %s",
-                     (programme, person_id))
+    save_details(conn, person_id, role, details)
+
+
+def save_details(conn, person_id, role, details):
+    """Save what belongs to the person's role, such as a student's roll number."""
+    allowed = DETAILS.get(role, ())
+    if any(value for name, value in details.items() if name not in allowed):
+        raise RuleError("Only students have a programme, year and roll number, and only faculty "
+                        "have a department.")
+    for name in allowed:
+        if name in details:
+            value = details[name]
+            if name != "year":      # an empty roll number is no roll number
+                value = (value or None) if name == "roll_number" else (value or "")
+            conn.execute(f"UPDATE app.{PROFILES[role]} SET {name} = %s WHERE user_id = %s",
+                         (value, person_id))
 
 
 def connect(conn, person_id, email):
@@ -94,14 +119,15 @@ def invite_again(admin_id, person_id):
         raise RuleError("The email could not be sent. Try again in a few minutes.")
 
 
-def change(admin_id, person_id, name=None, active=None):
-    """Rename someone, or switch their account off or on. It works on their next request."""
+def change(admin_id, person_id, name=None, active=None, **details):
+    """Correct someone's details, or switch their account off or on. It works on their next request."""
     try:
         with db.get_connection(admin_id) as conn:
             before = _person(conn, person_id)
             uid = _uid(conn, person_id)     # read first: a person switched off sees nothing
             conn.execute("UPDATE app.users SET name = coalesce(%s, name), "
                          "active = coalesce(%s, active) WHERE id = %s", (name, active, person_id))
+            save_details(conn, person_id, before["role"], details)
             if uid and active is not None and active != before["active"]:
                 try:
                     firebase.set_disabled(uid, not active)
@@ -115,5 +141,7 @@ def change(admin_id, person_id, name=None, active=None):
                 return {**before, "name": name or before["name"],
                         "active": before["active"] if active is None else active}
             return _person(conn, person_id)
+    except UniqueViolation as error:
+        raise RuleError(_already_used(error)) from None
     except CheckViolation:
         raise RuleError("An institution needs at least one active administrator.") from None
