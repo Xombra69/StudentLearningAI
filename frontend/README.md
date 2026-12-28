@@ -2,7 +2,7 @@
 
 Next.js + TypeScript, hosted on Vercel. It has an intro page, a sign-in page, and the
 Today, Subjects, Library, Planner, Study, Notes,
-Quiz and Profile pages for students. Everything else is still to be built.
+Chat, Quiz and Profile pages for students. Everything else is still to be built.
 
 Run these inside `frontend/`:
 

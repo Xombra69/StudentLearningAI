@@ -20,6 +20,7 @@ const STUDENT_PAGES = [
   { href: "/planner", name: "Planner" },
   { href: "/study", name: "Study" },
   { href: "/notes", name: "Notes" },
+  { href: "/chat", name: "Chat" },
   { href: "/quiz", name: "Quiz" },
 ];
 

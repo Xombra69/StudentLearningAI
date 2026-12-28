@@ -201,6 +201,8 @@ export type Note = NoteSummary & { content: string; highlights: Highlight[] };
 
 export type NotesDraft = { title: string; content: string; truncated: boolean };
 
+export type ChatMessage = { id: number; role: "user" | "assistant"; message: string };
+
 export type FilesAdded = { files: { name: string; added: boolean; message: string }[] };
 
 export type LibraryFile = { name: string; kind: string; size: number; subject_id: number };

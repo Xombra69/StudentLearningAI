@@ -20,7 +20,7 @@ export default function StudentOnly({ children }: { children: ReactNode }) {
     <>
       {children}
       <p className={`${ui.small} ${ui.more}`}>
-        Still being built: the Chat and Progress pages.
+        Still being built: the Progress page.
       </p>
     </>
   );
