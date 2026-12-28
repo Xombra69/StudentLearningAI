@@ -54,3 +54,69 @@ export async function api<T>(user: User, path: string, options: RequestInit = {}
     typeof detail === "string" ? detail : "Something went wrong. Try again.",
   );
 }
+
+// ---- What the backend answers ----
+
+export type Job<Result> = {
+  id: string;
+  kind: string;
+  status: "waiting" | "running" | "finished" | "failed";
+  step: number | null;
+  steps: number | null;
+  error: string | null;
+  result: Result | null;
+};
+
+export type Today = {
+  studied: number;
+  limit: number;
+  reached: boolean;
+  due_soon: number;
+  quizzes: number;
+  average: number | null;
+  reminders: string[];
+};
+
+export type NextActivity = {
+  action: "Practice" | "Revision" | "Explanation" | "Progression";
+  topic: string | null;
+  reason: string;
+  subject: string | null;
+  break_notice: string | null;
+  log: string[];
+  answer: string | null;
+  quiz_id: string | null;
+  mistakes: { question: string; correct_answer: string }[];
+};
+
+export type Subject = {
+  id: number;
+  name: string;
+  exam_date: string | null;
+  exam: {
+    state: "none" | "passed" | "today" | "ahead";
+    days: number | null;
+    urgency: "high" | "medium" | "low" | null;
+  };
+  topics_total: number;
+  topics_mastered: number;
+  quizzes: number;
+  quiz_average: number | null;
+  pending_tasks: number;
+  next_session: string | null;
+};
+
+export type SubjectDetail = Subject & {
+  topics: {
+    topic: string;
+    task: string;
+    status: "Not started" | "Studied" | "Quizzed" | "Mastered";
+    percent: number | null;
+  }[];
+};
+
+export type PlanResult = {
+  messages: { kind: "success" | "info" | "warning"; text: string }[];
+};
+
+export type LibraryFile = { name: string; kind: string; size: number; subject_id: number };

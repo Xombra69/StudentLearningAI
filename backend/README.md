@@ -135,5 +135,8 @@ Faculty features and the other administrator features (step 7).
 ## Memory
 
 Measured on Windows with the real search model, before the move to PostgreSQL: 129 MB at start, about 300 MB in use, 410 MB at
-its highest while indexing an 80,000 word file. A 512 MB server is possible but tight. It must
-be measured again on the server itself.
+its highest while indexing an 80,000 word file. 
+On Render's free plan (2026-12-28), files of 5,000, 20,000 and 80,000 words took 38 seconds, 2.5
+minutes and 10 minutes. The server never restarted and kept answering. A quiz or chat answer took
+about 5 seconds. Files are read by one worker and all other jobs
+by another, so a long file only delays other uploads.

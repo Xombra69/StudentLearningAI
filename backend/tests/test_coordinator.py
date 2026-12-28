@@ -47,3 +47,17 @@ def test_break_is_suggested_but_never_blocks(sid, step):
                               "start_time": "2030-01-01T10:00"}])
     db.complete_session(sid, db.get_sessions(sid)[0]["id"], NOW)
     assert step(30) == ("Practice", ["quiz 5"], True)
+
+
+def test_little_time_without_mistakes_never_explains_nothing(sid, monkeypatch):
+    """A topic from the study plan may have no quiz mistakes to review."""
+    decision = {"action": "Practice", "topic": "Loops", "reason": "Next in your plan.",
+                "source": None}
+    monkeypatch.setattr(coordinator.recommendation_agent, "recommend",
+                        lambda *args, **kwargs: dict(decision))
+    assert coordinator.plan(sid, 5, NOW)["action"] == "Practice"
+    asked = []
+    monkeypatch.setattr(retrieval_agent, "answer",
+                        lambda student_id, question, **kwargs: asked.append(question) or {})
+    coordinator.run(sid, {**decision, "action": "Revision"})
+    assert asked == ["Explain: Loops"]

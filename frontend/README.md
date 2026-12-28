@@ -1,7 +1,7 @@
 # Study Assistant frontend
 
-Next.js + TypeScript, hosted on Vercel. It has an intro page, a sign-in page and a first
-signed-in page. Everything else is still to be built.
+Next.js + TypeScript, hosted on Vercel. It has an intro page, a sign-in page, and the
+Today and Subjects pages for students. Everything else is still to be built.
 
 Run these inside `frontend/`:
 
@@ -18,8 +18,9 @@ While developing, the site expects the backend at http://localhost:8000. Start i
 | Folder | Purpose |
 |---|---|
 | `app/sign-in` | Signing in and asking for a new password |
-| `app/home` | The first page after signing in |
-| `lib` | The backend's address, requests to it, and Firebase |
+| `app/(app)` | Every signed-in page. `(student)` holds the ones only students see |
+| `components` | The menu and frame around signed-in pages, and shared styles |
+| `lib` | The backend's address, requests to it, slow jobs, and Firebase |
 
 ## Vercel settings
 

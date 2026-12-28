@@ -201,3 +201,14 @@ def test_vector_search_returns_only_own_passages(acting, w):
         assert [r["content"] for r in q(sql, (vector,))] == ["x"]
     with acting(w.s2) as q:
         assert q(sql, (vector,)).fetchall() == []
+
+
+def test_files_and_other_jobs_are_taken_separately(acting, root, w):
+    for kind, other in (("files", False), ("chat", True)):
+        root("UPDATE app.jobs SET status = 'waiting', kind = %s WHERE id = %s", (kind, w.job))
+        with acting(None) as q:
+            assert q("SELECT id FROM app.take_job(%s)", (other,)).fetchall() == []
+            assert q("SELECT id FROM app.take_job(%s)", (not other,)).fetchone()["id"] == w.job
+    root("UPDATE app.jobs SET status = 'waiting' WHERE id = %s", (w.job,))
+    with acting(None) as q:
+        assert q("SELECT id FROM app.take_job(NULL)").fetchone()["id"] == w.job

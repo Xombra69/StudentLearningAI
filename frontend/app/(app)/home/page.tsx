@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import AccountHome from "./account-home";
+import Welcome from "./welcome";
 
 export const metadata: Metadata = { title: "Home | Study Assistant" };
 
 export default function HomePage() {
-  return <AccountHome />;
+  return <Welcome />;
 }

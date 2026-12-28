@@ -1,4 +1,6 @@
 """Background jobs: limits, failures, restarts and usage records."""
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -143,3 +145,31 @@ def test_files_lost_in_a_restart_are_explained(sid):
     job = jobs.create(sid, "files", {"subject_id": 1, "names": ["a.txt"]}, uses_ai=False)
     assert jobs.run_next()
     assert "Add them again" in jobs.get(sid, job["id"])["error"]
+
+
+def test_a_long_file_does_not_hold_up_other_jobs(sid, kind, monkeypatch):
+    reading, let_go = threading.Event(), threading.Event()
+
+    def slow_file(student_id, job_id, params, progress):
+        reading.set()
+        assert let_go.wait(20)
+        return {"files": []}
+
+    monkeypatch.setitem(job_kinds.KINDS, "files", slow_file)
+    kind(lambda progress: {"done": True})
+    other = add_student("Other", "BSc")
+    file_job = jobs.create(sid, "files", {}, uses_ai=False)
+    worker = jobs.Worker()
+    worker.start()
+    try:
+        assert reading.wait(10)
+        quick = jobs.create(other, "test", {})
+        deadline = time.monotonic() + 10
+        while jobs.get(other, quick["id"])["status"] != "finished":
+            assert time.monotonic() < deadline, "the quick job waited for the file"
+            time.sleep(0.05)
+        assert jobs.get(sid, file_job["id"])["status"] == "running"
+    finally:
+        let_go.set()
+        worker.stop()
+    assert jobs.get(sid, file_job["id"])["status"] == "finished"

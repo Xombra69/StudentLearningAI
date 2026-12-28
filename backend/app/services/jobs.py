@@ -21,7 +21,8 @@ AI_JOBS_PER_DAY = 40
 KEEP_DAYS = 7           # finished jobs are deleted after this
 MAX_TRIES = 2           # a job interrupted twice is not started again
 log = logging.getLogger("uvicorn.error")
-_wake = threading.Event()
+# Reading files is slow, so it has a worker of its own: True for files, False for the rest
+_wake = {True: threading.Event(), False: threading.Event()}
 
 
 def create(student_id, kind, params, uses_ai=True, job_id=None):
@@ -44,7 +45,7 @@ def create(student_id, kind, params, uses_ai=True, job_id=None):
     except UniqueViolation:
         raise RuleError("Your last request is still being worked on. "
                         "Wait for it to finish.") from None
-    _wake.set()
+    _wake[kind == "files"].set()
     return get(student_id, job_id)
 
 
@@ -84,16 +85,18 @@ def recover():
                 shutil.rmtree(folder, ignore_errors=True)
 
 
-def _take_next():
+def _take_next(files=None):
     with db.get_connection() as conn:
-        return conn.execute("SELECT * FROM app.take_next_job()").fetchone()
+        return conn.execute("SELECT * FROM app.take_job(%s)", (files,)).fetchone()
 
 
-def run_next():
-    """Run one waiting job. Returns False if there was none."""
+def run_next(files=None):
+    """Run one waiting job. Returns False if there was none.
+
+    files: True for uploads only, False for everything else, None for any."""
     from app.services import job_kinds
 
-    job = _take_next()
+    job = _take_next(files)
     if job is None:
         return False
     student_id = job["user_id"]
@@ -128,28 +131,34 @@ def run_next():
 
 
 class Worker:
-    """Runs jobs one after another in a thread beside the API."""
+    """Two threads beside the API: one reads files, the other runs every other job."""
 
     def __init__(self):
         self._stopping = threading.Event()
-        self._thread = threading.Thread(target=self._loop, name="jobs", daemon=True)
+        self._threads = [threading.Thread(target=self._loop, args=(files,), daemon=True,
+                                          name="files" if files else "jobs")
+                         for files in _wake]
 
     def start(self):
         recover()
-        self._thread.start()
+        for thread in self._threads:
+            thread.start()
 
     def stop(self):
-        """Let the current job finish if it is quick. Otherwise it restarts next time."""
+        """Let current jobs finish if they are quick. Otherwise they restart next time."""
         self._stopping.set()
-        _wake.set()
-        self._thread.join(timeout=5)
+        for wake in _wake.values():
+            wake.set()
+        deadline = time.monotonic() + 5
+        for thread in self._threads:
+            thread.join(timeout=max(0, deadline - time.monotonic()))
 
-    def _loop(self):
+    def _loop(self, files):
         while not self._stopping.is_set():
-            _wake.clear()
+            _wake[files].clear()
             try:
-                while not self._stopping.is_set() and run_next():
+                while not self._stopping.is_set() and run_next(files):
                     pass
             except Exception as problem:
-                log.error("The job worker had a problem: %s", type(problem).__name__)
-            _wake.wait(timeout=5)
+                log.error("A job worker had a problem: %s", type(problem).__name__)
+            _wake[files].wait(timeout=5)

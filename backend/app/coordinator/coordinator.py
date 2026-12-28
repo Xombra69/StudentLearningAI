@@ -29,6 +29,10 @@ def pick_subject(student_id, today):
     return best
 
 
+def mistakes_on(student_id, topic):
+    return [m for m in db.get_mistakes(student_id) if m["topic"].casefold() == topic.casefold()]
+
+
 def plan(student_id, minutes_free, now=None, find_source=None):
     now = now or clock.now()
     focus = pick_subject(student_id, now.date())
@@ -43,7 +47,8 @@ def plan(student_id, minutes_free, now=None, find_source=None):
     reminders = time_agent.reminders(db.get_tasks(student_id), sessions, now, limit)
 
     action, reason = advice["action"], advice["reason"]
-    if action == "Practice" and advice["topic"] and minutes_free < 10:
+    if (action == "Practice" and advice["topic"] and minutes_free < 10
+            and mistakes_on(student_id, advice["topic"])):
         action, reason = "Revision", "Little time today, so review your mistakes."
 
     # Over the daily limit: advise a break, but never block the student
@@ -85,11 +90,10 @@ def run(student_id, decision):
         return {"quiz": quiz_agent.generate_quiz(
             topic, decision["questions"], student_id=student_id, subject_id=subject_id)}
     if action == "Revision":
-        mistakes = [m for m in db.get_mistakes(student_id)
-                    if m["topic"].casefold() == topic.casefold()][:3]
-        result = retrieval_agent.answer(
-            student_id, "Explain: " + " ".join(m["question"] for m in mistakes),
-            subject_id=subject_id)
+        mistakes = mistakes_on(student_id, topic)[:3]
+        questions = " ".join(m["question"] for m in mistakes) or topic
+        result = retrieval_agent.answer(student_id, f"Explain: {questions}",
+                                        subject_id=subject_id)
         result["mistakes"] = mistakes
         return result
     return {}

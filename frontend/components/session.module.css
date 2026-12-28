@@ -1,0 +1,57 @@
+.page {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 4rem;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: center;
+  margin-bottom: 2.5rem;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.nav a {
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 1rem;
+  text-decoration: none;
+}
+
+.nav a:hover {
+  background: var(--surface);
+}
+
+.nav a[aria-current="page"] {
+  background: var(--border);
+  font-weight: 600;
+}
+
+.signOut {
+  min-height: 2.5rem;
+  margin-left: auto;
+  padding: 0 1rem;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* On a phone the menu gets its own row under the logo */
+@media (max-width: 40rem) {
+  .nav {
+    order: 3;
+    width: 100%;
+  }
+}
