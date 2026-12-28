@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
-import type { QuizResult, Subject, UnfinishedQuiz } from "@/lib/api";
+import type { LibraryFile, QuizResult, Subject, UnfinishedQuiz } from "@/lib/api";
 import { dayAndTime, fromUtc, plural } from "@/lib/dates";
 import { useLoad } from "@/lib/use-load";
 import NewQuiz from "./new-quiz";
@@ -84,13 +84,15 @@ function Overview({ topic, subjectId }: { topic: string; subjectId: number | nul
   const subjects = useLoad<Subject[]>("/subjects");
   const unfinished = useLoad<UnfinishedQuiz[]>("/quizzes/unfinished");
   const history = useLoad<QuizResult[]>("/quizzes/history");
+  const files = useLoad<LibraryFile[]>("/files");
   const names: Names = new Map(subjects.data?.map((subject) => [subject.id, subject.name]));
-  const error = subjects.error || unfinished.error || history.error;
+  const error = subjects.error || unfinished.error || history.error || files.error;
 
   function reload() {
     subjects.reload();
     unfinished.reload();
     history.reload();
+    files.reload();
   }
 
   return (
@@ -100,13 +102,13 @@ function Overview({ topic, subjectId }: { topic: string; subjectId: number | nul
         Questions are written only from your <Link href="/library">library</Link>, and ones you
         have already had on a topic are not repeated.
       </p>
-      {subjects.data && unfinished.data && history.data ? (
+      {subjects.data && unfinished.data && history.data && files.data ? (
         <>
           <NewQuiz
             key={`${subjectId}/${topic}`}
             subjects={subjects.data}
             topic={topic}
-            subjectId={subjectId}
+            subjectId={files.data.some((file) => file.subject_id === subjectId) ? subjectId : null}
           />
           <Unfinished quizzes={unfinished.data} names={names} />
           <History results={history.data} names={names} />

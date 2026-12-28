@@ -267,3 +267,17 @@
   outline: 3px solid var(--text);
   outline-offset: 2px;
 }
+
+.text table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.text th,
+.text td {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}

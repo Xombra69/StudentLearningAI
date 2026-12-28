@@ -11,6 +11,7 @@ import { quizLink } from "@/lib/quiz";
 import { explain, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 import styles from "./study.module.css";
+import TopicNotes from "./topic-notes";
 
 export default function Study() {
   const { request } = useSession();
@@ -99,8 +100,12 @@ export default function Study() {
                 Take a quiz on this topic
               </Link>
             </p>
-            <p className={ui.small}>Notes on this topic will appear here once that page is ready.</p>
           </section>
+          <TopicNotes
+            key={session.study_topic}
+            topic={session.study_topic}
+            subjectId={session.subject_id}
+          />
         </>
       )}
     </>

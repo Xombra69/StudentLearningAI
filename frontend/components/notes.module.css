@@ -1,0 +1,65 @@
+.tools {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 1rem 0;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.tools button {
+  min-height: 2.5rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.note mark {
+  color: #161616;
+}
+
+.tools .yellow,
+.note .yellow {
+  color: #161616;
+  background: #ffe066;
+}
+
+.tools .green,
+.note .green {
+  color: #161616;
+  background: #7ee2a8;
+}
+
+.tools .pink,
+.note .pink {
+  color: #161616;
+  background: #ff9ecf;
+}
+
+.tools .underline,
+.note .underline {
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+  margin-top: 1.25rem;
+}
+
+.buttons button[class] {
+  margin-top: 0;
+}

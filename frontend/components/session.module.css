@@ -12,7 +12,10 @@
   margin-bottom: 2.5rem;
 }
 
+/* The menu has its own row under the logo */
 .nav {
+  order: 3;
+  width: 100%;
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
@@ -48,10 +51,3 @@
   cursor: pointer;
 }
 
-/* On a phone the menu gets its own row under the logo */
-@media (max-width: 40rem) {
-  .nav {
-    order: 3;
-    width: 100%;
-  }
-}

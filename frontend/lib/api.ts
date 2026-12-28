@@ -189,6 +189,18 @@ export type QuizResult = {
   taken_at: string;
 };
 
+export type NoteSummary = { id: number; title: string; created_at: string };
+
+export type Highlight = {
+  start: number;
+  end: number;
+  style: "yellow" | "green" | "pink" | "underline";
+};
+
+export type Note = NoteSummary & { content: string; highlights: Highlight[] };
+
+export type NotesDraft = { title: string; content: string; truncated: boolean };
+
 export type FilesAdded = { files: { name: string; added: boolean; message: string }[] };
 
 export type LibraryFile = { name: string; kind: string; size: number; subject_id: number };

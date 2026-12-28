@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import Markdown from "react-markdown";
+import Markdown from "@/components/markdown";
 import { Problem, Stats } from "@/components/ui";
 import { quizLink } from "@/lib/quiz";
 import ui from "@/components/ui.module.css";
@@ -39,7 +39,7 @@ function Activity({ activity }: { activity: NextActivity }) {
             ))}
           </ul>
         )}
-        {activity.answer && <Markdown>{activity.answer}</Markdown>}
+        {activity.answer && <Markdown text={activity.answer} />}
         {activity.quiz_id ? (
           <p>
             <Link href={`/quiz?id=${activity.quiz_id}`}>Take the quiz made for you</Link>
