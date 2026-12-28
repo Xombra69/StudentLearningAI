@@ -7,7 +7,7 @@ import { Problem, TodayBar } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { StudySession, Subject, Today } from "@/lib/api";
 import { dayAndTime } from "@/lib/dates";
-import { quizLink } from "@/lib/quiz";
+import { quizLink } from "@/lib/links";
 import { explain, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 import styles from "./study.module.css";

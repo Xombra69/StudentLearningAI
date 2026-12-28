@@ -6,7 +6,7 @@ import Confirm from "@/components/confirm";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { Quiz } from "@/lib/api";
-import { quizLink } from "@/lib/quiz";
+import { quizLink } from "@/lib/links";
 import { explain, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 import styles from "./quiz.module.css";

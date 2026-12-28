@@ -9,10 +9,20 @@ import type { LibraryFile, NotesDraft, Subject } from "@/lib/api";
 import { useJob } from "@/lib/use-job";
 import styles from "./notes-page.module.css";
 
-export default function NewNotes({ subjects, files }: { subjects: Subject[]; files: LibraryFile[] }) {
+type Props = {
+  subjects: Subject[];
+  files: LibraryFile[];
+  topic: string;
+  subjectId: number | null;
+};
+
+export default function NewNotes({ subjects, files, topic, subjectId: wanted }: Props) {
   const router = useRouter();
   const job = useJob<NotesDraft>("notes");
-  const [subjectId, setSubjectId] = useState(0);
+  // 0 means all subjects, also for a subject without files
+  const [subjectId, setSubjectId] = useState(() =>
+    wanted && files.some((file) => file.subject_id === wanted) ? wanted : 0,
+  );
   const [ticked, setTicked] = useState<string[]>([]);
 
   if (files.length === 0) {
@@ -30,8 +40,8 @@ export default function NewNotes({ subjects, files }: { subjects: Subject[]; fil
 
   function write(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    const topic = String(new FormData(event.currentTarget).get("topic")).trim();
-    job.start("/notes/generate", { files: chosen, topic, subject_id: subjectId || null });
+    const focus = String(new FormData(event.currentTarget).get("topic")).trim();
+    job.start("/notes/generate", { files: chosen, topic: focus, subject_id: subjectId || null });
   }
 
   return (
@@ -73,7 +83,7 @@ export default function NewNotes({ subjects, files }: { subjects: Subject[]; fil
           </fieldset>
           <label className={ui.field}>
             Focus on one topic (optional)
-            <input name="topic" maxLength={200} autoComplete="off" />
+            <input name="topic" maxLength={200} autoComplete="off" defaultValue={topic} />
           </label>
           <div className={ui.row}>
             <button type="submit" disabled={job.working} className={ui.primary}>

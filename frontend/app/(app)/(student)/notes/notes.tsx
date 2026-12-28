@@ -11,7 +11,7 @@ import { useLoad } from "@/lib/use-load";
 import NewNotes from "./new-notes";
 import styles from "./notes-page.module.css";
 
-function Overview() {
+function Overview({ topic, subjectId }: { topic: string; subjectId: number | null }) {
   const subjects = useLoad<Subject[]>("/subjects");
   const files = useLoad<LibraryFile[]>("/files");
   const notes = useLoad<NoteSummary[]>("/notes");
@@ -32,7 +32,13 @@ function Overview() {
       </p>
       {subjects.data && files.data && notes.data ? (
         <>
-          <NewNotes subjects={subjects.data} files={files.data} />
+          <NewNotes
+            key={`${subjectId}/${topic}`}
+            subjects={subjects.data}
+            files={files.data}
+            topic={topic}
+            subjectId={subjectId}
+          />
           <section className={ui.card} aria-label="Saved notes">
             <h2>Saved notes</h2>
             {notes.data.length === 0 && <p className={ui.small}>None yet.</p>}
@@ -57,8 +63,13 @@ function Overview() {
 
 export default function Notes() {
   const router = useRouter();
-  const id = Number(useSearchParams().get("id"));
-  if (!id) return <Overview />;
+  const query = useSearchParams();
+  const id = Number(query.get("id"));
+  if (!id) {
+    return (
+      <Overview topic={query.get("topic") ?? ""} subjectId={Number(query.get("subject")) || null} />
+    );
+  }
   return (
     <>
       <h1 className={ui.title}>Study notes</h1>

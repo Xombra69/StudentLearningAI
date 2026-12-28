@@ -359,6 +359,7 @@ class PlanTask(BaseModel):
     id: int
     title: str
     deadline: date
+    due: Due
     finished: bool
     minutes: int
     done_minutes: int
@@ -369,6 +370,7 @@ class PlanTask(BaseModel):
 
 class Progress(BaseModel):
     average: int | None
+    questions_asked: int = Field(description="In chat, about every subject")
     topics: list[TopicScore]
     recurring: list[str]
     revise: list[str]

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import Markdown from "@/components/markdown";
 import { Problem, Stats } from "@/components/ui";
-import { quizLink } from "@/lib/quiz";
+import { quizLink } from "@/lib/links";
 import ui from "@/components/ui.module.css";
 import type { NextActivity, Today as TodayInfo } from "@/lib/api";
 import { useSession } from "@/lib/session";

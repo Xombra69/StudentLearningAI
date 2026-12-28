@@ -203,6 +203,42 @@ export type NotesDraft = { title: string; content: string; truncated: boolean };
 
 export type ChatMessage = { id: number; role: "user" | "assistant"; message: string };
 
+export type Progress = {
+  average: number | null;
+  questions_asked?: number; // missing for a moment if the website is updated before the backend
+  topics: {
+    topic: string;
+    correct: number;
+    total: number;
+    percent: number;
+    level: "Weak" | "Developing" | "Strong";
+    attempts: { score: number; total: number; taken_at: string }[];
+  }[];
+  recurring: string[];
+  revise: string[];
+  sessions_total: number;
+  sessions_done: number;
+  plan: {
+    id: number;
+    title: string;
+    deadline: string;
+    due?: Task["due"]; // see questions_asked
+    finished: boolean;
+    minutes: number;
+    done_minutes: number;
+    fraction: number;
+    sessions_done: number;
+    sessions: StudySession[];
+  }[];
+};
+
+export type Advice = {
+  action: "Practice" | "Revision" | "Explanation" | "Progression";
+  topic: string | null;
+  reason: string;
+  source: string | null;
+};
+
 export type FilesAdded = { files: { name: string; added: boolean; message: string }[] };
 
 export type LibraryFile = { name: string; kind: string; size: number; subject_id: number };

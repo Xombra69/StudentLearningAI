@@ -7,7 +7,7 @@ import ui from "@/components/ui.module.css";
 import type { Subject, SubjectDetail } from "@/lib/api";
 import { dayAndTime, plural } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
-import { quizLink } from "@/lib/quiz";
+import { quizLink } from "@/lib/links";
 import { useLoad } from "@/lib/use-load";
 import PlanForm from "./plan-form";
 import styles from "./subjects.module.css";

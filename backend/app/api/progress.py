@@ -18,11 +18,11 @@ def read_progress(student: Student, subject_id: RecordId | None = None):
         info = progress.overview(student["id"], subject_id)
         plan = progress.study_plan(student["id"], subject_id)
     analysis = info["analysis"]
-    return {"average": info["average"],
+    return {"average": info["average"], "questions_asked": analysis["questions_asked"],
             "topics": [{**t, "attempts": info["attempts"][t["topic"]]}
                        for t in analysis["topics"]],
             "recurring": analysis["recurring"], "revise": analysis["revise"],
             "sessions_total": plan["sessions"], "sessions_done": plan["sessions_done"],
-            "plan": [{**t, "sessions": [
+            "plan": [{**t, "due": planner.due_status(t["deadline"]), "sessions": [
                 {**s, "study_topic": planner.study_topic(s)} for s in t["sessions"]]}
                 for t in plan["tasks"]]}

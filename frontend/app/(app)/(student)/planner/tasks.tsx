@@ -2,22 +2,12 @@
 
 import { useState } from "react";
 import Confirm from "@/components/confirm";
+import { DueBadge } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { Task } from "@/lib/api";
-import { dateOf, plural } from "@/lib/dates";
+import { dateOf } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
 import styles from "./planner.module.css";
-
-function DueBadge({ due }: { due: Task["due"] }) {
-  const text = {
-    overdue: `Overdue by ${plural(-due.days, "day")}`,
-    today: "Due today",
-    soon: `Due in ${plural(due.days, "day")}`,
-    later: `Due in ${plural(due.days, "day")}`,
-  }[due.state];
-  const urgent = due.state === "overdue" || due.state === "today";
-  return <span className={`${ui.badge} ${urgent ? ui.bad : ""}`}>{text}</span>;
-}
 
 type Props = { tasks: Task[]; names: Map<number, string>; onChange: () => void };
 

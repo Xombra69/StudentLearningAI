@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import ui from "@/components/ui.module.css";
 import { useSession } from "@/lib/session";
 
 /** Only for a tidy screen: the backend itself refuses everyone who is not a student. */
@@ -16,12 +15,5 @@ export default function StudentOnly({ children }: { children: ReactNode }) {
   }, [allowed, router]);
 
   if (!allowed) return null;
-  return (
-    <>
-      {children}
-      <p className={`${ui.small} ${ui.more}`}>
-        Still being built: the Progress page.
-      </p>
-    </>
-  );
+  return children;
 }

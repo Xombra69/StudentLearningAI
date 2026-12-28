@@ -142,5 +142,9 @@ def test_progress(api, sid):
     assert [(t["percent"], t["level"], [a["score"] for a in t["attempts"]])
             for t in one["topics"]] == [(30, "Weak", [2, 1])]
     assert len(one["recurring"]) == 1 and one["revise"] == ["Q2", "Q1"]
-    assert [t["title"] for t in one["plan"]] == ["Revise"]
+    assert [(t["title"], t["due"]) for t in one["plan"]] == [
+        ("Revise", {"state": "later", "days": 3})]
+    db.add_interaction(sid, "user", "Q")
+    db.add_interaction(sid, "assistant", "A")
+    assert ok(api.get("/progress"))["questions_asked"] == 1
     ok(api.get("/progress", params={"subject_id": 99}), 404)
