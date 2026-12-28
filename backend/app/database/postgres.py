@@ -8,8 +8,6 @@ from contextlib import contextmanager
 
 import psycopg
 from psycopg.rows import dict_row
-from sqlalchemy import create_engine
-from sqlalchemy.pool import NullPool
 
 from app import config  # noqa: F401  (loads backend/.env)
 
@@ -36,6 +34,10 @@ def connect(name="APP_DATABASE_URL", **options):
 
 
 def admin_engine():
+    """For migrations, on this computer only. The server does not have SQLAlchemy."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import NullPool
+
     return create_engine("postgresql+psycopg://", poolclass=NullPool,
                          creator=lambda: psycopg.connect(
                              address("DATABASE_URL"), connect_timeout=15,
