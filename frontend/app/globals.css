@@ -7,6 +7,14 @@
   --text: #e8eef9;
   --muted: #a9b6d3;
   --primary: #4c8dff;
+  --field: #64749f;
+  --problem: #ff9b9b;
+  --success: #7fdca4;
+}
+
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
 }
 
 * {
