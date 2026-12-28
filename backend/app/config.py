@@ -8,7 +8,6 @@ BASE_DIR = Path(__file__).resolve().parents[1]      # the backend folder
 load_dotenv(BASE_DIR / ".env")
 
 UPLOAD_DIR = BASE_DIR / "data" / "uploads"      # files waiting to be read
-DB_PATH = BASE_DIR / "data" / "student_learning.db"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 

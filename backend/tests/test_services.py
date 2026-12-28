@@ -7,19 +7,13 @@ from app.agents import retrieval_agent
 from app.database import db
 from app.rag import library
 from app.services import (chat, material, planner, profiles, progress, quizzes, subjects)
+from tests.database import add_student
 
 NOW = datetime(2030, 1, 5, 17, 0)
 TODAY = NOW.date()
 
 
 def test_profiles():
-    sid = profiles.create("  Asha ", " BSc ", "owl")
-    student = db.get_student(sid)
-    assert (student["name"], student["course"], student["avatar"]) == ("Asha", "BSc", "owl")
-    for name, course in (("", "BSc"), ("Asha", "  ")):
-        with pytest.raises(ValueError, match="both name and course"):
-            profiles.create(name, course, "fox")
-    assert len(db.list_students()) == 1
     assert profiles.avatar_of({"avatar": "dragon"}) == "fox"
     assert profiles.daily_limit({"daily_limit": None}) == 120
     assert [profiles.allowed_limit({"daily_limit": n}) for n in (5, 90, 999)] == [25, 90, 240]
@@ -37,7 +31,7 @@ def test_subject_names_are_unique_per_student(sid):
             subjects.rename(sid, graphs, name)
     subjects.rename(sid, graphs, "GRAPHS")          # changing only the capitals is fine
     assert subjects.names(sid) == {cooking: "Cooking", graphs: "GRAPHS"}
-    assert subjects.create(db.add_student("Two", "BSc"), "Graphs")
+    assert subjects.create(add_student("Two", "BSc"), "Graphs")
 
 
 @pytest.mark.parametrize("days, state, urgency", [

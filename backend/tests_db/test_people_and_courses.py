@@ -178,6 +178,16 @@ def test_the_worker_takes_each_job_once(acting, w):
         assert q("SELECT * FROM app.take_next_job()").fetchall() == []
 
 
+def test_a_restart_recovers_jobs_of_every_user(acting, root, w):
+    root("UPDATE app.jobs SET status = 'running', tries = 1 WHERE id = %s", (w.job,))
+    with acting(None) as q:
+        assert w.job in [r["id"] for r in q("SELECT app.recover_jobs(2, 7) AS id")]
+    root("UPDATE app.jobs SET status = 'running', tries = 2 WHERE id = %s", (w.job,))
+    with acting(None) as q:
+        assert w.job not in [r["id"] for r in q("SELECT app.recover_jobs(2, 7) AS id")]
+    assert root("SELECT status FROM app.jobs WHERE id = %s", (w.job,)).fetchone()["status"] == "failed"
+
+
 def test_one_active_job_per_user(acting, w):
     refused(acting, w.s1, errors.UniqueViolation,
             "INSERT INTO app.jobs (institution_id, user_id, kind, params, uses_ai) "

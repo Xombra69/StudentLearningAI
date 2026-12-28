@@ -9,6 +9,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
+from psycopg import OperationalError
+from psycopg.errors import UniqueViolation
 
 from app import config
 from app.api import jobs, library, planner, profile, progress, study, subjects
@@ -25,17 +27,16 @@ log = logging.getLogger("uvicorn.error")
 @asynccontextmanager
 async def lifespan(app):
     check_safe_to_start()
-    if not db.DB_PATH.exists():
-        raise RuntimeError("No database yet. Run: python scripts/copy_data.py")
-    db.init_db()
+    db.check()
     worker = Worker()
     worker.start()
     yield
     worker.stop()
+    db.close()
 
 
 app = FastAPI(
-    title="Student Learning API", version="0.2.0", lifespan=lifespan,
+    title="Student Learning API", version="0.3.0", lifespan=lifespan,
     description="Runs on your own computer with a copy of the data. Click **Authorize** "
                 "and enter a student ID to try the requests. Times are India time.")
 app.add_middleware(BodyLimit)
@@ -55,6 +56,18 @@ def not_found(request: Request, error: NotFound):
     return JSONResponse({"detail": str(error)}, status_code=404)
 
 
+@app.exception_handler(UniqueViolation)
+def already_exists(request: Request, error: UniqueViolation):
+    return JSONResponse({"detail": "That already exists."}, status_code=409)
+
+
+@app.exception_handler(OperationalError)
+def database_unreachable(request: Request, error: OperationalError):
+    log.error("%s %s: the database cannot be reached", request.method, request.url.path)
+    return JSONResponse({"detail": "The service is not available right now. Try again soon."},
+                        status_code=503)
+
+
 @app.exception_handler(Exception)
 def unexpected(request: Request, error: Exception):
     # The details are printed in the terminal by the server, never sent to the browser
@@ -64,7 +77,7 @@ def unexpected(request: Request, error: Exception):
 
 @app.get("/health", response_model=Health, tags=["Health"])
 def health():
-    db.list_students()
+    db.check()
     return {"status": "ok", "database": "ok"}
 
 

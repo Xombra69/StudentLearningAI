@@ -22,5 +22,5 @@ def test_break_reminder_appears_at_the_limit():
 def test_daily_limit_is_saved_and_survives_a_restart(sid):
     assert db.get_student(sid)["daily_limit"] == 120
     db.set_daily_limit(sid, 90)
-    db.init_db()
+    db.close()
     assert db.get_student(sid)["daily_limit"] == 90

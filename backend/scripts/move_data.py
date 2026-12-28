@@ -1,10 +1,11 @@
 """Rehearse moving the Streamlit app's data to the PostgreSQL test database.
 
 The original is only read. Everything is read back as each student, through the security
-rules, and compared with the original. If anything differs, nothing is saved.
+rules, and compared with the original. The Streamlit app's own code works out the old
+numbers and the API's code the new ones. If anything differs, nothing is saved.
 Use --replace to throw away the previous rehearsal and move the data again.
 
-Uploaded files themselves are not sent yet: only their names, text passages and vectors."""
+The uploaded files are copied to the API's file storage, which is on this computer."""
 import json
 import sqlite3
 import sys
@@ -20,6 +21,7 @@ sys.path.insert(0, str(BACKEND))
 import numpy as np  # noqa: E402
 import psycopg  # noqa: E402
 
+from app import storage  # noqa: E402
 from app.agents import performance_agent  # noqa: E402
 from app.database import db, postgres  # noqa: E402
 from app.services import progress  # noqa: E402
@@ -27,25 +29,35 @@ from app.utils import clock  # noqa: E402
 
 SOURCE = BACKEND.parent / "data"
 REHEARSAL = "Data rehearsal"
+PAGES = "everything on Today and Progress"
 # Tables whose contents are compared. The other old tables can be recalculated.
 TABLES = {"students": "id", "subjects": "student_id", "tasks": "student_id",
           "study_schedules": "student_id", "saved_notes": "student_id",
           "interactions": "student_id", "asked_questions": "student_id",
           "quiz_results": "student_id", "incorrect_answers": None}
-UTC_TIMES = {"created_at", "taken_at", "asked_at"}
-INDIA_TIMES = {"start_time", "completed_at"}
 
 
 # ---- Reading the original ----
 
-@contextmanager
-def using(path):
-    """Let the app's own code read this SQLite file."""
-    before, db.DB_PATH = db.DB_PATH, path
-    try:
-        yield
-    finally:
-        db.DB_PATH = before
+class OldApp:
+    """The Streamlit app's own code, reading a temporary copy of its database."""
+
+    def __init__(self, path):
+        root = str(BACKEND.parent)
+        if root not in sys.path:
+            sys.path.append(root)       # last, so that nothing of the API is replaced
+        from agents import performance_agent as old_performance
+        from database import db as old_db
+        from services import progress as old_progress
+        self.db, self.progress, self.performance_agent = old_db, old_progress, old_performance
+        self.path = path
+
+    def __enter__(self):
+        self.before, self.db.DB_PATH = self.db.DB_PATH, self.path
+        return self
+
+    def __exit__(self, *error):
+        self.db.DB_PATH = self.before
 
 
 def copy_original(source, folder):
@@ -59,8 +71,8 @@ def copy_original(source, folder):
     finally:
         copy.close()
         original.close()
-    with using(path):
-        db.init_db()
+    with OldApp(path) as old:
+        old.db.init_db()
     return path
 
 
@@ -80,7 +92,7 @@ def read_library(source):
     for path in sorted(root.glob("*/*/*")) if root.exists() else []:
         student_id, subject_id = int(path.parts[-3]), int(path.parts[-2])
         files.append({"student_id": student_id, "subject_id": subject_id, "name": path.name,
-                      "size": path.stat().st_size, "chunks": []})
+                      "size": path.stat().st_size, "path": path, "chunks": []})
     found = {(f["student_id"], f["subject_id"], f["name"]): f for f in files}
     for index in sorted((source / "indexes").glob("*.npz")):
         with np.load(index) as data:
@@ -119,10 +131,6 @@ def add(conn, table, records):
             ids.append(cur.fetchone().get("id"))
             if not cur.nextset():
                 return ids
-
-
-def vector_text(vector):
-    return "[" + ",".join(np.format_float_positional(x, unique=True) for x in vector) + "]"
 
 
 def move(conn, old, files, name=REHEARSAL):
@@ -191,13 +199,15 @@ def move(conn, old, files, name=REHEARSAL):
 
     move_table("incorrect_answers", "attempt_answers", answer)
 
+    for f in files:
+        f["storage_path"] = storage.new_path(student(f))
     documents = add(conn, "documents", [{
         "institution_id": institution, "student_id": student(f), "subject_id": subject(f),
         "name": f["name"], "kind": Path(f["name"]).suffix[1:].lower(), "size": f["size"],
-        "storage_path": f"{institution}/{student(f)}/{uuid.uuid4()}"} for f in files])
+        "storage_path": f["storage_path"]} for f in files])
     add(conn, "document_chunks", [{
         "institution_id": institution, "student_id": student(f), "document_id": document,
-        "page": page, "position": number, "content": text, "embedding": vector_text(vector)}
+        "page": page, "position": number, "content": text, "embedding": db.vector_text(vector)}
         for f, document in zip(files, documents, strict=True)
         for number, (page, text, vector) in enumerate(f["chunks"], start=1)])
     return ids
@@ -237,73 +247,59 @@ def as_student(conn, user_id):
         conn.execute("RESET ROLE")
 
 
-def old_value(column, value):
-    """Back to the way the first app stored it."""
-    if isinstance(value, datetime):
-        if column in UTC_TIMES:
-            return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        value = value.astimezone(clock.INDIA).replace(tzinfo=None)
-        return value.isoformat(timespec="minutes" if column == "start_time" else "seconds")
-    if column == "topics" and value is not None:
-        return json.dumps(value)
-    return value.isoformat() if hasattr(value, "isoformat") else value
-
-
-def read_back(conn, ids, folder):
-    """Build a SQLite file from what the students can see in PostgreSQL."""
-    path = folder / "new.db"
-    with using(path):
-        db.init_db()
+def read_back(conn, ids):
+    """What the students can see in PostgreSQL, with the IDs and formats of the first app."""
     old_ids = {t: {new: old for old, new in ids[t].items()} for t in TABLES}
-    copy = sqlite3.connect(path)
-    try:
-        for user_id in ids["students"].values():
-            with as_student(conn, user_id):
-                for table, query in READ_BACK.items():
-                    for row in conn.execute(query):
-                        row["id"] = old_ids[table][row["id"]]
-                        for column, target in POINTS_TO.items():
-                            if row.get(column) is not None:
-                                row[column] = old_ids[target][row[column]]
-                        copy.execute(
-                            f"INSERT INTO {table} ({', '.join(row)}) "
-                            f"VALUES ({', '.join('?' * len(row))})",
-                            [old_value(c, v) for c, v in row.items()])
-        copy.commit()
-    finally:
-        copy.close()
-    return path
+    found = {table: [] for table in TABLES}
+    for user_id in ids["students"].values():
+        with as_student(conn, user_id):
+            for table, query in READ_BACK.items():
+                for row in conn.execute(query):
+                    row = db.plain(row)
+                    row["id"] = old_ids[table][row["id"]]
+                    for column, target in POINTS_TO.items():
+                        if row.get(column) is not None:
+                            row[column] = old_ids[target][row[column]]
+                    found[table].append(row)
+    return {table: sorted(rows, key=lambda r: r["id"]) for table, rows in found.items()}
 
 
-def comparable(path, table):
-    def plain(column, value):
-        if column in UTC_TIMES | INDIA_TIMES and value:
-            return datetime.fromisoformat(value)
-        return json.loads(value) if column == "topics" and value else value
-    return [{c: plain(c, v) for c, v in r.items()} for r in rows(path, table)]
-
-
-def figures(path, now):
-    """The numbers the app shows, worked out by the app's own code."""
+def with_new_ids(value, ids, table=None):
+    """The first app's results with the new IDs, so both can be compared."""
+    if isinstance(value, list):
+        return [with_new_ids(v, ids, table) for v in value]
+    if not isinstance(value, dict):
+        return value
     result = {}
-    with using(path):
-        for number, student in enumerate(db.list_students(), start=1):
-            sid, who = student["id"], f"Profile {number}: "
-            today, overview = progress.today_stats(sid, now), progress.overview(sid)
-            plan = progress.study_plan(sid, now=now)
-            result[who + "quizzes"] = today["quizzes"]
-            result[who + "average score %"] = today["average"]
-            result[who + "topic scores %"] = ", ".join(
-                str(t["percent"]) for t in overview["analysis"]["topics"])
-            result[who + "questions asked"] = overview["analysis"]["questions_asked"]
-            result[who + "sessions done"] = f"{plan['sessions_done']} of {plan['sessions']}"
-            subjects = db.list_subjects(sid)
-            result[who + "topics mastered"] = sum(
-                t["status"] == "Mastered" for s in subjects
-                for t in performance_agent.mastery(sid, s["id"]))
-            result[who + "everything on Today and Progress"] = json.dumps(
-                [today, overview, plan, [performance_agent.subject_summary(sid, s["id"])
-                                         for s in subjects]], sort_keys=True, default=str)
+    for key, item in value.items():
+        target = table if key == "id" else POINTS_TO.get(key)
+        if target and item is not None:
+            result[key] = ids[target][item]
+        else:
+            inner = {"tasks": "tasks", "sessions": "study_schedules"}.get(key, table)
+            result[key] = with_new_ids(item, ids, inner)
+    return result
+
+
+def figures(app, student_ids, now, ids=None):
+    """The numbers an app shows, worked out by its own code. app is OldApp or this module."""
+    result = {}
+    for number, sid in enumerate(student_ids, start=1):
+        who = f"Profile {number}: "
+        today, overview = app.progress.today_stats(sid, now), app.progress.overview(sid)
+        plan = app.progress.study_plan(sid, now=now)
+        subjects = [s["id"] for s in app.db.list_subjects(sid)]
+        mastery = [app.performance_agent.mastery(sid, s) for s in subjects]
+        summary = [app.performance_agent.subject_summary(sid, s) for s in subjects]
+        result[who + "quizzes"] = today["quizzes"]
+        result[who + "average score %"] = today["average"]
+        result[who + "topic scores %"] = ", ".join(
+            str(t["percent"]) for t in overview["analysis"]["topics"])
+        result[who + "questions asked"] = overview["analysis"]["questions_asked"]
+        result[who + "sessions done"] = f"{plan['sessions_done']} of {plan['sessions']}"
+        result[who + "topics mastered"] = sum(t["status"] == "Mastered" for m in mastery for t in m)
+        everything = [today, overview, plan, mastery, summary]
+        result[who + PAGES] = with_new_ids(everything, ids) if ids else everything
     return result
 
 
@@ -344,7 +340,7 @@ def compare_library(conn, ids, files):
                     best = conn.execute(
                         "SELECT id FROM app.document_chunks ORDER BY embedding "
                         "OPERATOR(extensions.<=>) %s::extensions.vector LIMIT 5",
-                        (vector_text(vectors[i]),)).fetchall()
+                        (db.vector_text(vectors[i]),)).fetchall()
                     place = {r["id"]: n for n, r in enumerate(found)}
                     theirs = [scores[place[r["id"]]] for r in best]
                     same_search &= np.allclose(theirs, np.sort(scores)[::-1][:5], atol=1e-5)
@@ -356,37 +352,47 @@ def compare_library(conn, ids, files):
             ("Search finds the same passages", True, bool(same_search))]
 
 
-def compare(conn, old, files, ids, folder):
+def compare(conn, old, files, ids):
     """A list of (what, old, new)."""
-    new = read_back(conn, ids, folder)
+    new = read_back(conn, ids)
     report = []
     for table in TABLES:
-        before, after = comparable(old, table), comparable(new, table)
+        before = rows(old, table)
+        for row in before:
+            row["topics"] = row.get("topics") and json.dumps(json.loads(row["topics"]))
+        after = [{"topics": None, **row} for row in new[table]]
         report.append((f"{table} (rows)", len(before), len(after)))
-        for row in before + after:
-            row.pop("highlights", None)
         report.append((f"{table} (every value)", True, before == after))
     now = clock.now()
-    before, after = figures(old, now), figures(new, now)
+    with OldApp(old) as app:
+        before = figures(app, ids["students"], now, ids)
+    after = {}
+    for number, user_id in enumerate(ids["students"].values(), start=1):
+        with as_student(conn, user_id), db.borrow(conn):
+            mine = figures(sys.modules[__name__], [user_id], now)
+        after.update({k.replace("Profile 1", f"Profile {number}"): v for k, v in mine.items()})
     for label in before:
-        same = before[label] == after.get(label)
-        if label.endswith("Today and Progress"):
-            report.append((label, True, same))
+        if label.endswith(PAGES):
+            report.append((label, True, before[label] == after[label]))
         else:
-            report.append((label, before[label], after.get(label)))
+            report.append((label, before[label], after[label]))
     return report + compare_library(conn, ids, files)
 
 
 def remove_rehearsal(conn, name=REHEARSAL):
-    """Delete an earlier rehearsal, and only that."""
+    """Delete an earlier rehearsal, and only that. Returns the paths of its stored files."""
+    paths = []
     found = conn.execute("SELECT id FROM app.institutions WHERE name = %s", (name,)).fetchall()
     for row in found:
-        for table in ("document_chunks", "documents", "attempt_answers", "quiz_attempts", "quizzes",
+        paths += [d["storage_path"] for d in conn.execute(
+            "SELECT storage_path FROM app.documents WHERE institution_id = %s", (row["id"],))]
+        for table in ("agent_runs", "jobs", "note_highlights", "quiz_answer_keys", "quiz_questions",
+                      "document_chunks", "documents", "attempt_answers", "quiz_attempts", "quizzes",
                       "asked_questions", "chat_messages", "notes", "study_sessions", "tasks",
                       "study_subjects", "student_profiles", "users", "audit_logs"):
             conn.execute(f"DELETE FROM app.{table} WHERE institution_id = %s", (row["id"],))
         conn.execute("DELETE FROM app.institutions WHERE id = %s", (row["id"],))
-    return len(found)
+    return paths
 
 
 def show(report):
@@ -404,25 +410,35 @@ def main(source=SOURCE, replace=False):
     if not (source / "student_learning.db").exists():
         sys.exit(f"Nothing to move: there is no database in {source}")
     files = read_library(source)
-    # SQLite connections of the app's code stay open until collected, so ignore clean-up errors
+    # Windows may still hold the copy open for a moment, so ignore clean-up errors
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        folder = Path(folder)
-        old = copy_original(source, folder)
+        old = copy_original(source, Path(folder))
         with postgres.connect("DATABASE_URL") as conn:
             exists = conn.execute("SELECT 1 FROM app.institutions WHERE name = %s",
                                   (REHEARSAL,)).fetchone()
             if exists and not replace:
                 conn.rollback()
                 sys.exit("There is already a rehearsal. Add --replace to move the data again.")
-            remove_rehearsal(conn)
+            old_paths = remove_rehearsal(conn)
             ids = move(conn, old, files)
-            report = compare(conn, old, files, ids, folder)
+            report = compare(conn, old, files, ids)
             show(report)
             if any(before != after for _, before, after in report):
                 conn.rollback()
                 sys.exit("\nSomething differs, so nothing was saved.")
-            conn.commit()
+            try:
+                for f in files:
+                    storage.save(f["storage_path"], f["path"].read_bytes())
+                conn.commit()
+            except BaseException:
+                for f in files:
+                    storage.delete(f["storage_path"])
+                raise
+    for path in old_paths:
+        storage.delete(path)
     print("\nEverything matches. The copy is saved in the test database.")
+    for number, new_id in enumerate(ids["students"].values(), start=1):
+        print(f"To act as profile {number} in the API, use student ID {new_id}.")
 
 
 if __name__ == "__main__":

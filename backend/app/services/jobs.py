@@ -5,11 +5,12 @@ for its progress. Jobs are kept in the database, so a restart does not lose them
 import json
 import logging
 import shutil
-import sqlite3
 import threading
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime
+
+from psycopg.errors import UniqueViolation
 
 from app import config
 from app.core.errors import NotFound, RuleError
@@ -25,23 +26,22 @@ _wake = threading.Event()
 
 def create(student_id, kind, params, uses_ai=True, job_id=None):
     """Save a job for the worker. Each student can have one at a time."""
-    now = clock.now()
     job_id = job_id or uuid.uuid4().hex
+    midnight = datetime.combine(clock.today(), datetime.min.time(), clock.INDIA)
     try:
-        with db.transaction(), db.get_connection() as conn:
+        with db.get_connection(student_id) as conn:
             # Saved first, so that two requests at once cannot both pass the limit
             conn.execute(
-                "INSERT INTO jobs (id, student_id, kind, params, uses_ai, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (job_id, student_id, kind, json.dumps(params), int(uses_ai),
-                 now.isoformat(timespec="seconds")))
+                "INSERT INTO app.jobs (institution_id, id, user_id, kind, params, uses_ai) "
+                "VALUES (app.my_institution(), %s, %s, %s, %s, %s)",
+                (job_id, student_id, kind, json.dumps(params), uses_ai))
             used = conn.execute(
-                "SELECT COUNT(*) FROM jobs WHERE student_id = ? AND uses_ai = 1 "
-                "AND created_at >= ?", (student_id, now.date().isoformat())).fetchone()[0]
+                "SELECT count(*) AS n FROM app.jobs WHERE user_id = %s AND uses_ai "
+                "AND created_at >= %s", (student_id, midnight)).fetchone()["n"]
             if uses_ai and used > AI_JOBS_PER_DAY:
                 raise RuleError(f"You have used today's {AI_JOBS_PER_DAY} AI requests. "
                                 "They reset at midnight.")
-    except sqlite3.IntegrityError:
+    except UniqueViolation:
         raise RuleError("Your last request is still being worked on. "
                         "Wait for it to finish.") from None
     _wake.set()
@@ -49,9 +49,9 @@ def create(student_id, kind, params, uses_ai=True, job_id=None):
 
 
 def get(student_id, job_id):
-    with db.get_connection() as conn:
-        row = conn.execute("SELECT * FROM jobs WHERE id = ? AND student_id = ?",
-                           (job_id, student_id)).fetchone()
+    with db.get_connection(student_id) as conn:
+        row = conn.execute("SELECT * FROM app.jobs WHERE id = %s AND user_id = %s",
+                           (db.as_uuid(job_id), student_id)).fetchone()
     if row is None:
         raise NotFound("Job")
     return _describe(row)
@@ -59,31 +59,25 @@ def get(student_id, job_id):
 
 def current(student_id):
     """The student's waiting or running job, so a refreshed page can find it again."""
-    with db.get_connection() as conn:
-        row = conn.execute("SELECT * FROM jobs WHERE student_id = ? "
+    with db.get_connection(student_id) as conn:
+        row = conn.execute("SELECT * FROM app.jobs WHERE user_id = %s "
                            "AND status IN ('waiting', 'running')", (student_id,)).fetchone()
     return _describe(row) if row else None
 
 
 def _describe(row):
-    return {"id": row["id"], "kind": row["kind"], "status": row["status"],
+    return {"id": row["id"].hex, "kind": row["kind"], "status": row["status"],
             "step": row["step"], "steps": row["steps"], "error": row["error"],
-            "result": json.loads(row["result"]) if row["result"] else None}
+            "result": row["result"]}
 
 
 # ---- The worker ----
 
 def recover():
     """After a restart: run interrupted jobs again, and tidy up old ones."""
-    old = (clock.now() - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds")
     with db.get_connection() as conn:
-        conn.execute("UPDATE jobs SET status = 'failed', finished_at = ?, "
-                     "error = 'This was interrupted. Try again.' "
-                     "WHERE status = 'running' AND tries >= ?",
-                     (clock.now().isoformat(timespec="seconds"), MAX_TRIES))
-        conn.execute("UPDATE jobs SET status = 'waiting' WHERE status = 'running'")
-        conn.execute("DELETE FROM jobs WHERE finished_at < ?", (old,))
-        waiting = {r["id"] for r in conn.execute("SELECT id FROM jobs WHERE status = 'waiting'")}
+        waiting = {r["id"].hex for r in conn.execute(
+            "SELECT id FROM app.recover_jobs(%s, %s) AS id", (MAX_TRIES, KEEP_DAYS))}
     if config.UPLOAD_DIR.exists():
         for folder in config.UPLOAD_DIR.iterdir():
             if folder.name not in waiting:
@@ -92,10 +86,7 @@ def recover():
 
 def _take_next():
     with db.get_connection() as conn:
-        return conn.execute(
-            "UPDATE jobs SET status = 'running', tries = tries + 1 WHERE id = "
-            "(SELECT id FROM jobs WHERE status = 'waiting' ORDER BY created_at, rowid LIMIT 1) "
-            "RETURNING *").fetchone()
+        return conn.execute("SELECT * FROM app.take_next_job()").fetchone()
 
 
 def run_next():
@@ -105,34 +96,34 @@ def run_next():
     job = _take_next()
     if job is None:
         return False
+    student_id = job["user_id"]
 
     def progress(step, steps):
-        with db.get_connection() as conn:
-            conn.execute("UPDATE jobs SET step = ?, steps = ? WHERE id = ?",
+        with db.get_connection(student_id) as conn:
+            conn.execute("UPDATE app.jobs SET step = %s, steps = %s WHERE id = %s",
                          (step, steps, job["id"]))
 
     result = error = None
     started = time.monotonic()
     with llm_client.measure() as usage:
         try:
-            result = job_kinds.run(job["kind"], job["student_id"], job["id"],
-                                   json.loads(job["params"]), progress)
+            result = job_kinds.run(job["kind"], student_id, job["id"].hex, job["params"],
+                                   progress)
         except (RuleError, NotFound) as problem:
             error = str(problem)
         except Exception as problem:
-            log.error("Job %s (%s) failed: %s", job["id"], job["kind"], type(problem).__name__)
+            log.error("Job %s (%s) failed: %s", job["id"].hex, job["kind"], type(problem).__name__)
             error = "This could not be finished. Try again in a minute."
-    finished = clock.now().isoformat(timespec="seconds")
     status = "failed" if error else "finished"
-    with db.get_connection() as conn:
+    with db.get_connection(student_id) as conn:
         conn.execute(
-            "UPDATE jobs SET status = ?, result = ?, error = ?, finished_at = ? WHERE id = ?",
-            (status, None if error else json.dumps(result), error, finished, job["id"]))
+            "UPDATE app.jobs SET status = %s, result = %s, error = %s, finished_at = now() "
+            "WHERE id = %s", (status, None if error else json.dumps(result), error, job["id"]))
         conn.execute(
-            "INSERT INTO agent_runs (student_id, kind, outcome, seconds, calls, input_tokens, "
-            "output_tokens, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (job["student_id"], job["kind"], status, round(time.monotonic() - started, 2),
-             usage["calls"], usage["input_tokens"], usage["output_tokens"], finished))
+            "INSERT INTO app.agent_runs (institution_id, user_id, kind, outcome, seconds, calls, "
+            "input_tokens, output_tokens) VALUES (app.my_institution(), %s, %s, %s, %s, %s, %s, %s)",
+            (student_id, job["kind"], status, round(time.monotonic() - started, 2),
+             usage["calls"], usage["input_tokens"], usage["output_tokens"]))
     return True
 
 

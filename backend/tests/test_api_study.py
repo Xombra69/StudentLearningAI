@@ -2,7 +2,9 @@
 import json
 
 import pytest
+from psycopg import OperationalError
 
+from app import storage
 from app.agents import notes_agent, quiz_agent, retrieval_agent, subject_planner
 from app.database import db
 from app.rag import ingest, library, retriever
@@ -78,7 +80,7 @@ def test_moving_onto_a_file_with_the_same_name_is_refused(api, sid, material):
     cooking = db.add_subject(sid, "Cooking")
     library.add_file(sid, cooking, "graphs.txt", b"Different text")
     ok(api.post(f"/subjects/{material}/files/graphs.txt/move", json={"to_subject_id": cooking}), 409)
-    assert (ingest.subject_dir(sid, cooking) / "graphs.txt").read_bytes() == b"Different text"
+    assert [p["text"] for p in ingest.load_pages(sid, cooking)] == ["Different text"]
 
 
 def test_pasted_notes(api, graphs, finish):
@@ -117,19 +119,19 @@ def test_huge_requests_are_refused_unread(api):
 
 
 @pytest.mark.parametrize("name", ["missing.txt", "..%5C..%5Ctest.db", "%2E%2E%2Ftest.db"])
-def test_only_listed_files_can_be_removed_or_moved(api, sid, material, tmp_path, name):
+def test_only_listed_files_can_be_removed_or_moved(api, sid, material, name):
     other = db.add_subject(sid, "Other")
     assert api.delete(f"/subjects/{material}/files/{name}").status_code == 404
     assert api.post(f"/subjects/{material}/files/{name}/move",
                     json={"to_subject_id": other}).status_code == 404
-    assert (tmp_path / "test.db").exists()
+    assert len(ok(api.get("/files"))) == 1
 
 
 def test_deleting_a_subject_keeps_quiz_history(api, sid, material):
     db.add_quiz_result(sid, "Nodes", 1, 2, [], material)
     ok(api.delete(f"/subjects/{material}"), 204)
     assert ok(api.get("/files")) == [] and ok(api.get("/subjects")) == []
-    assert not ingest.subject_dir(sid, material).exists()
+    assert not [p for p in storage.FILES_DIR.rglob("*") if p.is_file()]
     assert ok(api.get("/quizzes/history"))[0]["subject_id"] is None
 
 
@@ -167,7 +169,8 @@ def test_notes_are_written_saved_highlighted_and_deleted(api, material, finish, 
     marks = [{"start": 0, "end": 3, "style": "yellow"}, {"start": 1, "end": 4, "style": "underline"}]
     assert ok(api.put(url + "/highlights", json={"highlights": marks}))["highlights"] == marks
     assert ok(api.get(url))["highlights"] == marks
-    ok(api.put(url + "/highlights", json={"highlights": [{**marks[0], "style": "<b>"}]}), 422)
+    for bad in ({"style": "<b>"}, {"start": 3}):
+        ok(api.put(url + "/highlights", json={"highlights": [{**marks[0], **bad}]}), 422)
     assert [n["title"] for n in ok(api.get("/notes"))] == ["Nodes"]
     ok(api.delete(url), 204)
     ok(api.get(url), 404)
@@ -276,3 +279,22 @@ def test_advice(api, sid, material):
     advice = ok(api.get("/progress/advice"))
     assert (advice["action"], advice["topic"], advice["source"]) == (
         "Explanation", "Nodes", "graphs.txt")
+
+
+def test_text_with_a_zero_character_is_refused(api):
+    ok(api.post("/notes", json={"title": "T", "content": "a\0b"}), 422)
+    ok(api.post("/notes", json={"title": "T", "content": "Typed: \\u0000"}), 201)
+
+
+@pytest.mark.parametrize("bad", ["abc", "1", "0" * 32, "%00"])
+def test_ids_that_are_not_ids_are_not_found(api, bad):
+    ok(api.get(f"/jobs/{bad}"), 404)
+    ok(api.get(f"/quizzes/{bad}"), 404)
+
+
+def test_an_unreachable_database_is_reported(api, monkeypatch):
+    def fail(*args):
+        raise OperationalError("secret address")
+
+    monkeypatch.setattr(db, "get_notes", fail)
+    assert "not available" in ok(api.get("/notes"), 503)["detail"]

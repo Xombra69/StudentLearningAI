@@ -1,6 +1,4 @@
 """Notes, chat, quizzes and the next activity."""
-import json
-
 from fastapi import APIRouter, Response
 
 from app.agents import recommendation_agent
@@ -38,8 +36,9 @@ def next_activity(student: Student, free: NextActivity):
 def advice(student: Student, subject_id: RecordId | None = None):
     """What to do next, from quiz results. Quick, and does not use AI writing."""
     check_subject(student, subject_id)
-    return recommendation_agent.recommend(
-        student["id"], progress.overview(student["id"], subject_id)["analysis"])
+    with db.transaction():
+        return recommendation_agent.recommend(
+            student["id"], progress.overview(student["id"], subject_id)["analysis"])
 
 
 @router.post("/subjects/{subject_id}/suggest-topics", response_model=Job, status_code=202,
@@ -58,7 +57,7 @@ def find_note(student, note_id):
     note = db.get_note(student["id"], note_id)
     if note is None:
         raise NotFound("Note")
-    return {**note, "highlights": json.loads(note["highlights"] or "[]")}
+    return note
 
 
 @router.post("/notes/generate", response_model=Job, status_code=202, tags=["Notes"])
@@ -89,8 +88,7 @@ def read_note(student: Student, note_id: RecordId):
 @router.put("/notes/{note_id}/highlights", response_model=Note, tags=["Notes"])
 def save_highlights(student: Student, note_id: RecordId, marks: Highlights):
     """Replace all highlights of a note."""
-    saved = json.dumps([m.model_dump() for m in marks.highlights])
-    if not db.set_highlights(student["id"], note_id, saved):
+    if not db.set_highlights(student["id"], note_id, [m.model_dump() for m in marks.highlights]):
         raise NotFound("Note")
     return find_note(student, note_id)
 

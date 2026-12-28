@@ -4,8 +4,9 @@ import pytest
 from app import config
 from app.core import identity
 from app.database import db
-from app.rag import ingest
+from app.rag import ingest, library
 from app.services import jobs, progress, quizzes
+from tests.database import add_student, root
 
 FAR = "2090-01-01"
 PLAN = {"topics": ["A"], "exam_date": FAR}
@@ -14,7 +15,7 @@ PLAN = {"topics": ["A"], "exam_date": FAR}
 @pytest.fixture
 def victim(sid):
     """Another student with one of everything."""
-    other = db.add_student("Other", "BSc")
+    other = add_student("Other", "BSc")
     subject = db.add_subject(other, "Private subject")
     task = db.add_task(other, "Private task", FAR, 100, subject)
     db.replace_planned_for(other, [task], [
@@ -22,13 +23,11 @@ def victim(sid):
     db.save_note(other, "Private note", "text")
     quiz = quizzes.store(other, "Private topic", 5, [
         {"question": "Private?", "options": list("ABCD"), "answer": "A", "explanation": ""}])
-    folder = ingest.subject_dir(other, subject)
-    folder.mkdir(parents=True)
-    (folder / "private.txt").write_text("Private text")
+    assert library.add_file(other, subject, "private.txt", b"Private text")[0]
     own = db.add_subject(sid, "Mine")
     job = jobs.create(other, "chat", {})["id"]
-    with db.get_connection() as conn:       # already finished, so the worker leaves it alone
-        conn.execute("UPDATE jobs SET status = 'finished', result = '{}'")
+    # Already finished, so the worker leaves it alone
+    root("UPDATE app.jobs SET status = 'finished', result = '{}'")
     return {"quiz": quiz, "own": own, "job": job, "student": other, "subject": subject, "task": task,
             "session": db.get_sessions(other)[0]["id"], "note": db.get_notes(other)[0]["id"]}
 
@@ -36,7 +35,7 @@ def victim(sid):
 def everything(student):
     return (db.get_student(student), db.list_subjects(student), db.get_all_tasks(student),
             db.get_sessions(student), db.get_notes(student), quizzes.unfinished(student),
-            sorted(p.name for p in ingest.student_dir(student).rglob("*")))
+            ingest.load_pages(student))
 
 
 @pytest.mark.parametrize("method, url, body", [

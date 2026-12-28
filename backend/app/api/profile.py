@@ -30,5 +30,6 @@ def change_profile(student: Student, change: ProfileUpdate):
 @router.get("/today", response_model=Today)
 def today(student: Student):
     """Today's numbers and reminders."""
-    return {**progress.today_stats(student["id"]),
-            "reminders": planner.reminders(student["id"])}
+    with db.transaction():
+        return {**progress.today_stats(student["id"]),
+                "reminders": planner.reminders(student["id"])}

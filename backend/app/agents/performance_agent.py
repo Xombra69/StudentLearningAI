@@ -33,7 +33,7 @@ def analyse(student_id, subject_id=None):
     for m in mistakes:
         quizzes_with_mistakes.setdefault(m["topic"].casefold(), set()).add(m["quiz_id"])
 
-    result = {
+    return {
         "subject_id": subject_id,
         "topics": sorted(topics.values(), key=lambda t: t["percent"]),
         # Recurring: mistakes in the same topic in two or more quizzes
@@ -44,9 +44,6 @@ def analyse(student_id, subject_id=None):
         "questions_asked": sum(i["role"] == "user"
                                for i in db.get_interactions(student_id)),
     }
-    if subject_id is None:
-        db.save_analysis(student_id, json.dumps(result))
-    return result
 
 
 def mastery(student_id, subject_id):

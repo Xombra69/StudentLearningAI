@@ -52,7 +52,7 @@ def ask_llm(prompt, timeout=30):
                     model=model, contents=prompt, config=settings
                 )
                 _count(response)
-                return response.text
+                return (response.text or "").replace("\0", "")
             except Exception as error:
                 # The message could repeat part of the prompt, so only its type is logged
                 log.warning("Gemini model %s failed: %s", model, type(error).__name__)

@@ -5,9 +5,9 @@ import pytest
 
 from app import config
 from app.core.errors import NotFound, RuleError
-from app.database import db
 from app.services import job_kinds, jobs
 from app.utils import llm_client
+from tests.database import add_student, root
 
 
 @pytest.fixture
@@ -20,8 +20,7 @@ def kind(monkeypatch):
 
 
 def runs():
-    with db.get_connection() as conn:
-        return [dict(r) for r in conn.execute("SELECT * FROM agent_runs")]
+    return root("SELECT * FROM app.agent_runs")
 
 
 def test_job_from_start_to_finish(sid, kind):
@@ -44,7 +43,7 @@ def test_job_from_start_to_finish(sid, kind):
 
 def test_one_job_at_a_time_per_student(sid, kind):
     kind(lambda progress: {})
-    other = db.add_student("Other", "BSc")
+    other = add_student("Other", "BSc")
     jobs.create(sid, "test", {})
     with pytest.raises(RuleError, match="still being worked on"):
         jobs.create(sid, "test", {})
@@ -65,8 +64,7 @@ def test_daily_ai_limit(sid, kind, monkeypatch):
     assert jobs.current(sid) is None                    # the refused job was not saved
     jobs.create(sid, "test", {}, uses_ai=False)         # reading files is still allowed
     jobs.run_next()
-    with db.get_connection() as conn:                   # the next day
-        conn.execute("UPDATE jobs SET created_at = '2000-01-01T10:00:00'")
+    root("UPDATE app.jobs SET created_at = '2000-01-01T10:00:00Z'")      # the next day
     jobs.create(sid, "test", {})
 
 

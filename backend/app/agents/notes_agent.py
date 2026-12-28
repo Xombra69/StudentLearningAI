@@ -39,8 +39,7 @@ def get_material(student_id, sources, topic="", subject_id=None):
         found = retriever.search(student_id, topic, top_k=60, subject_id=subject_id)
         chosen = [c["text"] for c in found if sources is None or c["source"] in sources][:12]
         return "\n\n".join(chosen)
-    return "\n\n".join(p["text"] for p in load_pages(student_id, subject_id)
-                        if sources is None or p["source"] in sources)
+    return "\n\n".join(p["text"] for p in load_pages(student_id, subject_id, sources))
 
 
 def generate_notes(student_id, sources, topic="", progress=None, subject_id=None):

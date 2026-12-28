@@ -43,7 +43,7 @@ def test_break_is_suggested_but_never_blocks(sid, step):
     for score, mistakes in ((1, [("Q1", "a", "b")]), (2, [("Q2", "a", "b")]), (5, [])):
         db.add_quiz_result(sid, "Python", score, 5, mistakes)
     task = db.add_task(sid, "Long task", "2030-01-02", 300)
-    db.replace_planned(sid, [{"task_id": task, "minutes": 240,
+    db.replace_planned_for(sid, [task], [{"task_id": task, "minutes": 240,
                               "start_time": "2030-01-01T10:00"}])
     db.complete_session(sid, db.get_sessions(sid)[0]["id"], NOW)
     assert step(30) == ("Practice", ["quiz 5"], True)

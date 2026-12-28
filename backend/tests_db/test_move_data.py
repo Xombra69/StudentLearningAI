@@ -5,7 +5,7 @@ import os
 import numpy as np
 import pytest
 
-from app.database import db, postgres
+from app.database import postgres
 from scripts import move_data
 
 NAME = f"Move test {os.getpid()}"
@@ -14,7 +14,8 @@ NAME = f"Move test {os.getpid()}"
 @pytest.fixture(scope="module")
 def source(tmp_path_factory):
     folder = tmp_path_factory.mktemp("source")
-    with move_data.using(folder / "student_learning.db"):
+    with move_data.OldApp(folder / "student_learning.db") as old:
+        db = old.db
         db.init_db()
         one, two = db.add_student("One", "BSc"), db.add_student("Two — ünï", "MSc")
         maths = db.add_subject(one, "Maths")
@@ -30,7 +31,7 @@ def source(tmp_path_factory):
             conn.executemany(
                 "INSERT INTO study_schedules (student_id, task_id, start_time, minutes, status, topic, "
                 "completed_at) VALUES (?, ?, ?, 25, ?, ?, ?)",
-                [(one, 7, "2026-12-28T00:10", "done", "Sets", "2026-12-28T00:35:10"),
+                [(one, 7, "2026-12-28T00:10", "done", "Sets", "2026-12-28T00:35"),
                  (one, 7, "2030-01-01T23:50", "planned", "Gráphs", None),
                  (two, 9, "2026-12-01T10:00", "done", None, None)])
         db.add_quiz_result(one, "Sets", 4, 5, [("Q%s?", "", "b")], maths)
@@ -61,31 +62,30 @@ def moved(source, tmp_path_factory):
     with postgres.connect("DATABASE_URL") as conn:
         ids = move_data.move(conn, old, files, NAME)
 
-        def compare(name):
-            work = folder / name
-            work.mkdir()
-            return [r[0] for r in move_data.compare(conn, old, files, ids, work) if r[1] != r[2]]
+        def compare():
+            return [r[0] for r in move_data.compare(conn, old, files, ids) if r[1] != r[2]]
+
         yield conn, ids, compare
         conn.rollback()
 
 
 def test_everything_matches(moved):
-    assert moved[2]("same") == []
+    assert moved[2]() == []
 
 
-@pytest.mark.parametrize("name, sql, label", [
-    ("score", "UPDATE app.quiz_attempts SET score = 0", "Profile 1: average score %"),
-    ("time", "UPDATE app.study_sessions SET starts_at = starts_at + interval '1 minute'",
+@pytest.mark.parametrize("sql, label", [
+    ("UPDATE app.quiz_attempts SET score = 0", "Profile 1: average score %"),
+    ("UPDATE app.study_sessions SET starts_at = starts_at + interval '1 minute'",
      "study_schedules (every value)"),
-    ("lost", "DELETE FROM app.chat_messages", "interactions (rows)"),
-    ("text", "UPDATE app.document_chunks SET content = content || '.'", "Passage text identical"),
-    ("vector", "UPDATE app.document_chunks SET embedding = (SELECT embedding FROM "
+    ("DELETE FROM app.chat_messages", "interactions (rows)"),
+    ("UPDATE app.document_chunks SET content = content || '.'", "Passage text identical"),
+    ("UPDATE app.document_chunks SET embedding = (SELECT embedding FROM "
      "app.document_chunks LIMIT 1)", "Search vectors identical")])
-def test_a_difference_is_noticed(moved, name, sql, label):
+def test_a_difference_is_noticed(moved, sql, label):
     conn, ids, compare = moved
     with conn.transaction(force_rollback=True):
         conn.execute(f"{sql} WHERE institution_id = %s", (ids["institution"],))
-        assert label in compare(name)
+        assert label in compare()
 
 
 def test_removing_a_rehearsal_removes_only_that(moved):
@@ -93,6 +93,6 @@ def test_removing_a_rehearsal_removes_only_that(moved):
     with conn.transaction(force_rollback=True):
         other = conn.execute("INSERT INTO app.institutions (name) VALUES ('Keep me') "
                              "RETURNING id").fetchone()["id"]
-        assert move_data.remove_rehearsal(conn, NAME) == 1
+        assert len(move_data.remove_rehearsal(conn, NAME)) == 2
         left = {r["id"] for r in conn.execute("SELECT id FROM app.institutions")}
         assert other in left and ids["institution"] not in left

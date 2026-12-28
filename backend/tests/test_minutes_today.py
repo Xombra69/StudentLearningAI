@@ -6,6 +6,7 @@ import pytest
 from app.agents import time_agent
 from app.database import db
 from app.utils import clock
+from tests.database import root
 
 TODAY = datetime(2030, 1, 5, 17, 0)
 TOMORROW = datetime(2030, 1, 6, 9, 0)
@@ -51,16 +52,12 @@ def test_finishing_early_uses_up_todays_limit(sid):
     assert sum(s["minutes"] for s in today) == 25
 
 
-def test_old_database_is_upgraded_without_losing_sessions(sid):
+def test_sessions_without_a_finish_time_count_on_their_scheduled_day(sid):
     session = plan_session(sid, "2030-01-05T18:00")
-    with db.get_connection() as conn:       # as it was before finish times existed
-        conn.execute("UPDATE study_schedules SET status = 'done' WHERE id = ?", (session,))
-        conn.execute("ALTER TABLE study_schedules DROP COLUMN completed_at")
-    db.init_db()
-    db.init_db()                            # running twice is harmless
+    root("UPDATE app.study_sessions SET status = 'done' WHERE id = %s", (session,))
     sessions = db.get_sessions(sid)
     assert len(sessions) == 1 and sessions[0]["completed_at"] is None
-    assert time_agent.minutes_today(sessions, TODAY) == 25    # scheduled day is used
+    assert time_agent.minutes_today(sessions, TODAY) == 25
 
 
 def test_clock_is_india_time_whatever_the_server_uses(monkeypatch):

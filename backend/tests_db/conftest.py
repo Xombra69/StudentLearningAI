@@ -1,6 +1,7 @@
-"""Tests against the real PostgreSQL test database.
+"""Checks of the database itself: its security rules, and moving data into it.
 
-Everything happens in one transaction that is rolled back, so nothing is ever saved."""
+They use a small PostgreSQL on this computer. Add --supabase to check the real test
+project instead. Everything is rolled back, so nothing is ever saved."""
 import os
 import sys
 from contextlib import contextmanager
@@ -11,6 +12,17 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.database import postgres  # noqa: E402
+
+
+def pytest_addoption(parser):
+    parser.addoption("--supabase", action="store_true", help="check the Supabase test project")
+
+
+def pytest_configure(config):
+    if not config.getoption("--supabase"):
+        from scripts import local_postgres
+        local_postgres.start()
+
 
 RUN = os.getpid()       # keeps test files that run side by side from clashing
 VECTOR = "[" + ",".join(["0.1"] * 384) + "]"

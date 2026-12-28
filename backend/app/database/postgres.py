@@ -23,16 +23,23 @@ def address(name):
     return value
 
 
+def ssl_mode(url):
+    """Always encrypted, except for the test database on this computer."""
+    host = psycopg.conninfo.conninfo_to_dict(url).get("host", "")
+    return "disable" if host in ("localhost", "127.0.0.1") else "require"
+
+
 def connect(name="APP_DATABASE_URL", **options):
     # Pooled servers may give each transaction another connection, so nothing is prepared
-    return psycopg.connect(address(name), sslmode="require", connect_timeout=15,
+    return psycopg.connect(address(name), sslmode=ssl_mode(address(name)), connect_timeout=15,
                            prepare_threshold=None, row_factory=dict_row, **options)
 
 
 def admin_engine():
     return create_engine("postgresql+psycopg://", poolclass=NullPool,
                          creator=lambda: psycopg.connect(
-                             address("DATABASE_URL"), sslmode="require", connect_timeout=15,
+                             address("DATABASE_URL"), connect_timeout=15,
+                             sslmode=ssl_mode(address("DATABASE_URL")),
                              prepare_threshold=None))
 
 

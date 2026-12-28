@@ -9,20 +9,24 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config
-from app.database import db
-from app.main import app
-from app.rag import ingest, retriever
-from app.utils import llm_client
+from scripts import local_postgres
+
+local_postgres.start()      # before the app can read any other database address
+
+from app import config, storage  # noqa: E402
+from app.main import app  # noqa: E402
+from app.rag import retriever  # noqa: E402
+from app.utils import llm_client  # noqa: E402
+from tests import database  # noqa: E402
 
 
 class FakeModel:
     """Tiny stand-in for the embedding model, so tests need no download."""
 
     def vector(self, text):
-        v = np.zeros(64)
+        v = np.zeros(384)
         for word in re.findall(r"[a-z0-9]+", text.lower()):
-            v[zlib.crc32(word.encode()) % 64] += 1
+            v[zlib.crc32(word.encode()) % 384] += 1
         return v
 
     def embed(self, texts, batch_size=None):
@@ -38,21 +42,17 @@ def no_gemini(*args, **kwargs):
 
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
-    monkeypatch.setattr(db, "DB_PATH", tmp_path / "test.db")
-    monkeypatch.setattr(ingest, "LIBRARY_DIR", tmp_path / "libraries")
-    monkeypatch.setattr(ingest, "LEGACY_DIR", tmp_path / "knowledge_base")
-    monkeypatch.setattr(ingest, "LEGACY_INDEX", tmp_path / "index.npz")
-    monkeypatch.setattr(retriever, "INDEX_DIR", tmp_path / "indexes")
+    monkeypatch.setattr(storage, "FILES_DIR", tmp_path / "files")
     monkeypatch.setattr(config, "UPLOAD_DIR", tmp_path / "uploads")
     monkeypatch.setattr(retriever, "get_model", FakeModel)
     monkeypatch.setattr(llm_client.genai, "Client", no_gemini)
-    db.init_db()
+    database.empty()
     return tmp_path
 
 
 @pytest.fixture
 def sid():
-    return db.add_student("Test", "BSc")
+    return database.add_student("Test", "BSc")
 
 
 @pytest.fixture

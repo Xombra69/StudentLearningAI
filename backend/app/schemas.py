@@ -2,7 +2,7 @@
 from datetime import date, datetime, time
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.services import profiles
 
@@ -13,6 +13,15 @@ RecordId = Annotated[int, Field(ge=1, lt=2**63)]
 
 class Request(BaseModel):
     model_config = ConfigDict(extra="forbid")       # a misspelt field is an error
+
+    @model_validator(mode="after")
+    def no_zero_characters(self):
+        """PostgreSQL cannot store them, and nobody types them."""
+        for value in self.__dict__.values():
+            for text in value if isinstance(value, list) else [value]:
+                if isinstance(text, str) and "\0" in text:
+                    raise ValueError("The text contains a character that cannot be saved")
+        return self
 
 
 # ---- Requests ----
@@ -85,6 +94,12 @@ class Highlight(Request):
     start: int = Field(ge=0, le=1_000_000)
     end: int = Field(ge=1, le=1_000_000)
     style: Literal["yellow", "green", "pink", "underline"]
+
+    @model_validator(mode="after")
+    def not_empty(self):
+        if self.end <= self.start:
+            raise ValueError("end must be after start")
+        return self
 
 
 class Highlights(Request):

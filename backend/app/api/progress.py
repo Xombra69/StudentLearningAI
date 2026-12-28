@@ -14,8 +14,9 @@ def read_progress(student: Student, subject_id: RecordId | None = None):
     """Scores by topic, weakest first, and how much of the study plan is done."""
     if subject_id is not None and not db.get_subject(student["id"], subject_id):
         raise NotFound("Subject")
-    info = progress.overview(student["id"], subject_id)
-    plan = progress.study_plan(student["id"], subject_id)
+    with db.transaction():
+        info = progress.overview(student["id"], subject_id)
+        plan = progress.study_plan(student["id"], subject_id)
     analysis = info["analysis"]
     return {"average": info["average"],
             "topics": [{**t, "attempts": info["attempts"][t["topic"]]}

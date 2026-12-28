@@ -1,453 +1,558 @@
-import sqlite3
+"""Everything the API reads and writes in PostgreSQL.
+
+Every call names the student it is for. The database looks that person up and applies its
+own security rules, so a mistake here still cannot reach another student's records.
+
+Dates and times are returned as text, the way the study rules expect them: planned and
+finished times in India time, and the time a record was created in UTC."""
+import json
+import threading
+import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
-from pathlib import Path
+from datetime import datetime, timezone
 
-from app.config import DB_PATH
+import psycopg
+from psycopg.pq import TransactionStatus
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+
+from app.database import postgres
 from app.utils import clock
 
-SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+POOL_SIZE = 5
+UTC_TIMES = {"created_at", "taken_at", "asked_at"}
+
+_open = ContextVar("open_connection", default=None)     # set inside transaction()
+_pool = None
+_pool_lock = threading.Lock()
 
 
-# The connection of the transaction() in progress, if there is one
-_open = ContextVar("open_connection", default=None)
+# ---- Connections ----
+
+class Shared:
+    """The connection of a transaction, and the student it is acting for."""
+
+    def __init__(self, conn):
+        self.conn, self.student_id = conn, None
+
+    def act_as(self, student_id):
+        if student_id is not None and student_id != self.student_id:
+            self.conn.execute("SELECT set_config('app.user_id', %s, true)", (str(int(student_id)),))
+            self.student_id = student_id
 
 
-@contextmanager
-def transaction():
-    """Make every database call inside the block succeed together or not at all."""
-    with get_connection() as conn:
-        token = _open.set(conn)
+def _get_pool():
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            url = postgres.address("APP_DATABASE_URL")
+            _pool = ConnectionPool(
+                url, min_size=1, max_size=POOL_SIZE, timeout=15, open=True,
+                kwargs={"sslmode": postgres.ssl_mode(url), "connect_timeout": 15,
+                        "prepare_threshold": None, "row_factory": dict_row, "autocommit": True})
+        return _pool
+
+
+def close():
+    global _pool
+    with _pool_lock:
+        if _pool is not None:
+            _pool.close()
+        _pool = None
+
+
+def _begin(pool, student_id):
+    """Take a connection and start a transaction for this student."""
+    start = "BEGIN"
+    if student_id is not None:
+        start += f"; SET LOCAL app.user_id = '{int(student_id)}'"       # one trip, not two
+    for attempt in range(POOL_SIZE + 1):
+        conn = pool.getconn()
         try:
-            yield
-        finally:
-            _open.reset(token)
+            conn.execute(start)
+            return conn
+        except psycopg.OperationalError:        # it was closed while it was not in use
+            pool.putconn(conn)
+            if attempt == POOL_SIZE:
+                raise
+        except BaseException:
+            pool.putconn(conn)
+            raise
 
 
 @contextmanager
-def get_connection():
-    """Open the database, save changes if successful, then close it.
+def get_connection(student_id=None):
+    """A transaction acting for one student: saved if the block succeeds, else undone.
 
     Inside transaction() the shared connection is used, which saves at the end."""
     shared = _open.get()
     if shared is not None:
-        yield shared
+        shared.act_as(student_id)
+        yield shared.conn
         return
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
+    pool = _get_pool()
+    conn = _begin(pool, student_id)
     try:
-        with conn:
-            yield conn
+        yield conn
+        if conn.info.transaction_status == TransactionStatus.INERROR:
+            raise RuntimeError("A failed database call was ignored")
+        conn.execute("COMMIT")
+    except BaseException:
+        if not conn.closed:
+            conn.execute("ROLLBACK")
+        raise
     finally:
-        conn.close()
+        pool.putconn(conn)
 
 
-def _owns(conn, table, student_id, record_id):
-    """table is always a fixed name from this file, never user input."""
-    return conn.execute(f"SELECT 1 FROM {table} WHERE id = ? AND student_id = ?",
-                        (record_id, student_id)).fetchone() is not None
+@contextmanager
+def transaction():
+    """Make every database call inside the block succeed together or not at all.
+
+    Pages that read a lot use it too, because sharing a transaction saves two of the
+    three trips to the database that each call needs on its own."""
+    if _open.get() is not None:
+        yield
+        return
+    with get_connection() as conn, borrow(conn):
+        yield
 
 
-def init_db():
-    create_tables()
-    migrate()
+@contextmanager
+def borrow(conn):
+    """Make the functions here use this connection. Whoever opened it saves or undoes."""
+    token = _open.set(Shared(conn))
+    try:
+        yield
+    finally:
+        _open.reset(token)
 
 
-def create_tables():
+def check():
+    """Raise an error if the database cannot be reached."""
     with get_connection() as conn:
-        conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+        conn.execute("SELECT 1")
 
 
-def add_student(name, course):
-    with get_connection() as conn:
-        cursor = conn.execute(
-            "INSERT INTO students (name, course) VALUES (?, ?)", (name, course)
-        )
-        return cursor.lastrowid
+# ---- Helpers ----
 
+def plain(row):
+    """Dates, times and lists as text."""
+    if row is None:
+        return None
+    result = {}
+    for column, value in row.items():
+        if isinstance(value, datetime):
+            if column in UTC_TIMES:
+                value = value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            else:
+                value = india(value).isoformat(timespec="minutes")
+        elif column == "topics" and value is not None:
+            value = json.dumps(value)
+        elif hasattr(value, "isoformat"):
+            value = value.isoformat()
+        result[column] = value
+    return result
+
+
+def india(moment):
+    """A database time as India time, without a zone."""
+    return moment.astimezone(clock.INDIA).replace(tzinfo=None)
+
+
+def from_india(text):
+    """The opposite: text in India time as an exact moment."""
+    return datetime.fromisoformat(text).replace(tzinfo=clock.INDIA)
+
+
+def as_uuid(text):
+    """The ID of a job or quiz, or None if the text is not one."""
+    try:
+        return uuid.UUID(text)
+    except ValueError:
+        return None
+
+
+def _all(student_id, sql, params=()):
+    with get_connection(student_id) as conn:
+        return [plain(row) for row in conn.execute(sql, params)]
+
+
+def _one(student_id, sql, params=()):
+    with get_connection(student_id) as conn:
+        return plain(conn.execute(sql, params).fetchone())
+
+
+def _change(student_id, sql, params=()):
+    """Run a change and return how many records it touched."""
+    with get_connection(student_id) as conn:
+        return conn.execute(sql, params).rowcount
+
+
+def _add(student_id, table, /, **values):
+    """Add one of the student's records and return its ID. Names come from this file only."""
+    columns = ", ".join(values)
+    marks = ", ".join(["%s"] * len(values))
+    with get_connection(student_id) as conn:
+        return conn.execute(
+            f"INSERT INTO app.{table} (institution_id, {columns}) "
+            f"VALUES (app.my_institution(), {marks}) RETURNING id",
+            list(values.values())).fetchone()["id"]
+
+
+# ---- Profile ----
 
 def get_student(student_id):
-    with get_connection() as conn:
-        row = conn.execute(
-            "SELECT * FROM students WHERE id = ?", (student_id,)
-        ).fetchone()
-        return dict(row) if row else None
+    return _one(student_id,
+                "SELECT u.id, u.name, p.programme AS course, u.created_at, p.avatar, p.daily_limit "
+                "FROM app.users u JOIN app.student_profiles p ON p.user_id = u.id "
+                "WHERE u.id = %s", (student_id,))
 
 
-def add_quiz_result(student_id, topic, score, total, mistakes=(), subject_id=None):
-    """mistakes is a list of (question, given_answer, correct_answer)."""
-    with get_connection() as conn:
-        quiz_id = conn.execute(
-            "INSERT INTO quiz_results (student_id, topic, score, total, subject_id) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (student_id, topic, score, total, subject_id),
-        ).lastrowid
-        conn.executemany(
-            "INSERT INTO incorrect_answers "
-            "(quiz_id, question, given_answer, correct_answer) "
-            "VALUES (?, ?, ?, ?)",
-            [(quiz_id, *mistake) for mistake in mistakes],
-        )
-        conn.execute(
-            "INSERT INTO topic_performance VALUES (?, ?, 1, ?, ?) "
-            "ON CONFLICT(student_id, topic) DO UPDATE SET "
-            "attempts = attempts + 1, "
-            "correct = correct + excluded.correct, "
-            "total = total + excluded.total",
-            (student_id, topic, score, total),
-        )
-        return quiz_id
+def set_avatar(student_id, avatar):
+    _change(student_id, "UPDATE app.student_profiles SET avatar = %s WHERE user_id = %s",
+            (avatar, student_id))
 
 
-def get_topic_performance(student_id):
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT * FROM topic_performance WHERE student_id = ?", (student_id,)
-        ).fetchall()
-        return [dict(row) for row in rows]
-    
-
-def list_students():
-    with get_connection() as conn:
-        rows = conn.execute("SELECT * FROM students ORDER BY id").fetchall()
-        return [dict(row) for row in rows]
-    
-
-def add_interaction(student_id, role, message):
-    with get_connection() as conn:
-        conn.execute(
-            "INSERT INTO interactions (student_id, role, message) VALUES (?, ?, ?)",
-            (student_id, role, message),
-        )
+def set_daily_limit(student_id, minutes):
+    _change(student_id, "UPDATE app.student_profiles SET daily_limit = %s WHERE user_id = %s",
+            (minutes, student_id))
 
 
-def get_interactions(student_id):
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT * FROM interactions WHERE student_id = ? ORDER BY id",
-            (student_id,),
-        ).fetchall()
-        return [dict(row) for row in rows]
+# ---- Subjects ----
 
-def get_quiz_history(student_id):
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT topic, score, total, taken_at, subject_id FROM quiz_results "
-            "WHERE student_id = ? ORDER BY id DESC",
-            (student_id,),
-        ).fetchall()
-        return [dict(row) for row in rows]
+SUBJECT = "SELECT id, student_id, name, exam_date FROM app.study_subjects WHERE student_id = %s"
 
 
-def get_mistakes(student_id):
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT q.topic, q.subject_id, q.id AS quiz_id, i.question, i.correct_answer "
-            "FROM incorrect_answers i JOIN quiz_results q ON q.id = i.quiz_id "
-            "WHERE q.student_id = ? ORDER BY i.id DESC",
-            (student_id,),
-        ).fetchall()
-        return [dict(row) for row in rows]
+def add_subject(student_id, name):
+    return _add(student_id, "study_subjects", student_id=student_id, name=name)
 
 
-def save_analysis(student_id, result):
-    with get_connection() as conn:
-        conn.execute(
-            "INSERT OR REPLACE INTO analysis_results (student_id, result) "
-            "VALUES (?, ?)",
-            (student_id, result),
-        )
+def list_subjects(student_id):
+    return _all(student_id, SUBJECT + " ORDER BY lower(name)", (student_id,))
+
+
+def get_subject(student_id, subject_id):
+    return _one(student_id, SUBJECT + " AND id = %s", (student_id, subject_id))
+
+
+def rename_subject(student_id, subject_id, name):
+    return _change(student_id, "UPDATE app.study_subjects SET name = %s "
+                   "WHERE id = %s AND student_id = %s", (name, subject_id, student_id)) > 0
+
+
+def set_exam_date(student_id, subject_id, exam_date):
+    """exam_date is 'YYYY-MM-DD', or None to clear it."""
+    return _change(student_id, "UPDATE app.study_subjects SET exam_date = %s "
+                   "WHERE id = %s AND student_id = %s", (exam_date, subject_id, student_id)) > 0
+
+
+def delete_subject(student_id, subject_id):
+    """Remove a subject and its documents. The database itself keeps the tasks and quiz
+    history, without a subject."""
+    return _change(student_id, "DELETE FROM app.study_subjects WHERE id = %s AND student_id = %s",
+                   (subject_id, student_id)) > 0
+
+
+# ---- Documents ----
+
+DOCUMENT = ("SELECT id, subject_id, name, kind, size, storage_path FROM app.documents "
+            "WHERE student_id = %s")
+
+
+def list_documents(student_id, subject_id=None):
+    if subject_id is None:
+        return _all(student_id, DOCUMENT + " ORDER BY subject_id, lower(name), id", (student_id,))
+    return _all(student_id, DOCUMENT + " AND subject_id = %s ORDER BY lower(name), id",
+                (student_id, subject_id))
+
+
+def add_document(student_id, subject_id, name, kind, size, storage_path, chunks):
+    """chunks is a list of (page, text, vector)."""
+    with transaction():
+        document_id = _add(student_id, "documents", student_id=student_id, subject_id=subject_id,
+                           name=name, kind=kind, size=size, storage_path=storage_path)
+        with get_connection(student_id) as conn, conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO app.document_chunks (institution_id, student_id, document_id, page, "
+                "position, content, embedding) VALUES (app.my_institution(), %s, %s, %s, %s, %s, %s)",
+                [(student_id, document_id, page, position, text, vector_text(vector))
+                 for position, (page, text, vector) in enumerate(chunks, start=1)])
+    return document_id
+
+
+def move_document(student_id, document_id, subject_id):
+    return _change(student_id, "UPDATE app.documents SET subject_id = %s "
+                   "WHERE id = %s AND student_id = %s", (subject_id, document_id, student_id)) > 0
+
+
+def delete_document(student_id, document_id):
+    return _change(student_id, "DELETE FROM app.documents WHERE id = %s AND student_id = %s",
+                   (document_id, student_id)) > 0
+
+
+def vector_text(vector):
+    return "[" + ",".join(repr(float(x)) for x in vector) + "]"
+
+
+def search_chunks(student_id, vector, limit, subject_id=None):
+    """The passages closest to a vector, best first."""
+    where, params = "c.student_id = %s", [student_id]
+    if subject_id is not None:
+        where += " AND d.subject_id = %s"
+        params.append(subject_id)
+    distance = "c.embedding OPERATOR(extensions.<=>) %s::extensions.vector"
+    return _all(student_id,
+                f"SELECT d.name AS source, d.subject_id, c.page, c.content AS text, "
+                f"1 - ({distance}) AS score FROM app.document_chunks c "
+                f"JOIN app.documents d ON d.id = c.document_id WHERE {where} "
+                f"ORDER BY {distance}, c.id LIMIT %s",
+                [vector_text(vector), *params, vector_text(vector), limit])
+
+
+# ---- Tasks and study sessions ----
+
+TASK = ("t.id, t.student_id, t.title, t.deadline, t.minutes, t.status, t.topics, t.subject_id, "
+        "t.source, t.start_date")
+DONE = ("COALESCE((SELECT SUM(s.minutes) FROM app.study_sessions s "
+        "WHERE s.task_id = t.id AND s.status = 'done'), 0)")
 
 
 def add_task(student_id, title, deadline, minutes, subject_id=None,
              source=None, topics=None, start_date=None):
     """source is 'plan' or 'revision' for tasks made by Plan this subject."""
-    with get_connection() as conn:
-        return conn.execute(
-            "INSERT INTO tasks (student_id, title, deadline, minutes, subject_id, "
-            "source, topics, start_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (student_id, title, deadline, minutes, subject_id, source, topics,
-             start_date)).lastrowid
-
-
-def delete_plan_tasks(student_id, subject_id):
-    """Remove a subject's generated tasks that have no finished session yet."""
-    with get_connection() as conn:
-        ids = [r["id"] for r in conn.execute(
-            "SELECT id FROM tasks WHERE student_id = ? AND subject_id = ? "
-            "AND status = 'pending' AND source IN ('plan', 'revision') "
-            "AND NOT EXISTS (SELECT 1 FROM study_schedules s WHERE s.task_id = tasks.id "
-            "AND s.status = 'done')", (student_id, subject_id))]
-        conn.executemany("DELETE FROM study_schedules WHERE task_id = ?",
-                         [(i,) for i in ids])
-        conn.executemany("DELETE FROM tasks WHERE id = ?", [(i,) for i in ids])
-        return len(ids)
+    return _add(student_id, "tasks", student_id=student_id, title=title, deadline=deadline,
+                minutes=minutes, subject_id=subject_id, source=source, topics=topics,
+                start_date=start_date)
 
 
 def get_tasks(student_id):
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT t.*, t.minutes - COALESCE((SELECT SUM(minutes) FROM study_schedules "
-            "WHERE task_id = t.id AND status = 'done'), 0) AS remaining "
-            "FROM tasks t WHERE student_id = ? AND status = 'pending'",
-            (student_id,)).fetchall()
-        return [dict(row) for row in rows]
-
-
-def get_sessions(student_id):
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT s.*, t.title, t.subject_id FROM study_schedules s "
-            "JOIN tasks t ON t.id = s.task_id "
-            "WHERE s.student_id = ? ORDER BY s.start_time", (student_id,)).fetchall()
-        return [dict(row) for row in rows]
-
-
-def replace_planned(student_id, sessions):
-    with get_connection() as conn:
-        conn.execute("DELETE FROM study_schedules WHERE student_id = ? "
-                     "AND status = 'planned'", (student_id,))
-        conn.executemany(
-            "INSERT INTO study_schedules (student_id, task_id, start_time, minutes) "
-            "VALUES (?, ?, ?, ?)",
-            [(student_id, s["task_id"], s["start_time"], s["minutes"]) for s in sessions])
-
-
-# Every change to an existing record names the student, so that nobody can change
-# another student's record by guessing its ID. These functions return False if the
-# student has no such record.
-
-def complete_session(student_id, session_id, now=None):
-    """Mark a session done and remember when it was finished."""
-    finished = (now or clock.now()).isoformat(timespec="minutes")
-    with get_connection() as conn:
-        if not _owns(conn, "study_schedules", student_id, session_id):
-            return False
-        conn.execute("UPDATE study_schedules SET status = 'done', completed_at = ? "
-                     "WHERE id = ? AND status != 'done'", (finished, session_id))
-        conn.execute(
-            "UPDATE tasks SET status = 'done' WHERE id = "
-            "(SELECT task_id FROM study_schedules WHERE id = ?) AND minutes <= "
-            "(SELECT SUM(minutes) FROM study_schedules "
-            "WHERE task_id = tasks.id AND status = 'done')", (session_id,))
-        return True
-
-
-def save_note(student_id, title, content):
-    with get_connection() as conn:
-        return conn.execute(
-            "INSERT INTO saved_notes (student_id, title, content) VALUES (?, ?, ?)",
-            (student_id, title, content)).lastrowid
-
-
-def get_notes(student_id):
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT * FROM saved_notes WHERE student_id = ? ORDER BY id DESC",
-            (student_id,)).fetchall()
-        return [dict(row) for row in rows]
-
-
-def get_note(student_id, note_id):
-    with get_connection() as conn:
-        row = conn.execute("SELECT * FROM saved_notes WHERE id = ? AND student_id = ?",
-                           (note_id, student_id)).fetchone()
-        return dict(row) if row else None
-
-
-def set_highlights(student_id, note_id, highlights_json):
-    with get_connection() as conn:
-        return conn.execute(
-            "UPDATE saved_notes SET highlights = ? WHERE id = ? AND student_id = ?",
-            (highlights_json, note_id, student_id)).rowcount > 0
-
-
-def delete_note(student_id, note_id):
-    with get_connection() as conn:
-        return conn.execute("DELETE FROM saved_notes WHERE id = ? AND student_id = ?",
-                            (note_id, student_id)).rowcount > 0
-
-
-def migrate():
-    """Add columns introduced after the first version."""
-    add_topic_columns()
-    add_subject_columns()
-    add_completed_column()
-    add_highlights_column()
-    with get_connection() as conn:
-        columns = [r["name"] for r in conn.execute("PRAGMA table_info(students)")]
-        if "daily_limit" not in columns:
-            conn.execute(
-                "ALTER TABLE students ADD COLUMN daily_limit INTEGER NOT NULL DEFAULT 120")
-        if "avatar" not in columns:
-            conn.execute(
-                "ALTER TABLE students ADD COLUMN avatar TEXT NOT NULL DEFAULT 'fox'")
-
-
-def set_avatar(student_id, avatar):
-    with get_connection() as conn:
-        conn.execute("UPDATE students SET avatar = ? WHERE id = ?",
-                     (avatar, student_id))
-
-
-def complete_task(student_id, task_id):
-    """Mark a task done and drop its remaining planned sessions."""
-    with get_connection() as conn:
-        if not _owns(conn, "tasks", student_id, task_id):
-            return False
-        conn.execute("UPDATE tasks SET status = 'done' WHERE id = ?", (task_id,))
-        conn.execute("DELETE FROM study_schedules WHERE task_id = ? "
-                     "AND status = 'planned'", (task_id,))
-        return True
-
-
-def add_asked_questions(student_id, topic, questions):
-    with get_connection() as conn:
-        conn.executemany(
-            "INSERT INTO asked_questions (student_id, topic, question) VALUES (?, ?, ?)",
-            [(student_id, topic, q) for q in questions])
-
-
-def get_asked_questions(student_id, topic, limit=60):
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT question FROM asked_questions WHERE student_id = ? "
-            "AND lower(topic) = lower(?) ORDER BY id DESC LIMIT ?",
-            (student_id, topic, limit)).fetchall()
-        return [row["question"] for row in rows]
-
-
-def set_daily_limit(student_id, minutes):
-    with get_connection() as conn:
-        conn.execute("UPDATE students SET daily_limit = ? WHERE id = ?",
-                     (minutes, student_id))
+    return _all(student_id, f"SELECT {TASK}, t.minutes - {DONE} AS remaining FROM app.tasks t "
+                "WHERE t.student_id = %s AND t.status = 'pending' ORDER BY t.id", (student_id,))
 
 
 def get_all_tasks(student_id):
     """Every task, finished or not, with the minutes already studied."""
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT t.*, COALESCE((SELECT SUM(minutes) FROM study_schedules "
-            "WHERE task_id = t.id AND status = 'done'), 0) AS done_minutes "
-            "FROM tasks t WHERE student_id = ? ORDER BY t.deadline, t.id",
-            (student_id,)).fetchall()
-        return [dict(row) for row in rows]
-
-
-def add_topic_columns():
-    """Columns that hold the topic of each study session."""
-    with get_connection() as conn:
-        for table, column in (("tasks", "topics"), ("study_schedules", "topic")):
-            existing = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
-            if column not in existing:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
-
-
-def add_highlights_column():
-    with get_connection() as conn:
-        existing = [r["name"] for r in conn.execute("PRAGMA table_info(saved_notes)")]
-        if "highlights" not in existing:
-            conn.execute("ALTER TABLE saved_notes ADD COLUMN highlights TEXT")
-
-
-def add_completed_column():
-    """When a session was finished. Empty for sessions finished before this existed."""
-    with get_connection() as conn:
-        existing = [r["name"] for r in conn.execute("PRAGMA table_info(study_schedules)")]
-        if "completed_at" not in existing:
-            conn.execute("ALTER TABLE study_schedules ADD COLUMN completed_at TEXT")
+    return _all(student_id, f"SELECT {TASK}, {DONE} AS done_minutes FROM app.tasks t "
+                "WHERE t.student_id = %s ORDER BY t.deadline, t.id", (student_id,))
 
 
 def set_task_topics(student_id, task_id, topics_json):
-    with get_connection() as conn:
-        return conn.execute("UPDATE tasks SET topics = ? WHERE id = ? AND student_id = ?",
-                            (topics_json, task_id, student_id)).rowcount > 0
+    return _change(student_id, "UPDATE app.tasks SET topics = %s WHERE id = %s AND student_id = %s",
+                   (topics_json, task_id, student_id)) > 0
+
+
+def delete_plan_tasks(student_id, subject_id):
+    """Remove a subject's generated tasks that have no finished session yet."""
+    return _change(student_id,
+                   "DELETE FROM app.tasks t WHERE t.student_id = %s AND t.subject_id = %s "
+                   "AND t.status = 'pending' AND t.source IN ('plan', 'revision') "
+                   "AND NOT EXISTS (SELECT 1 FROM app.study_sessions s "
+                   "WHERE s.task_id = t.id AND s.status = 'done')", (student_id, subject_id))
+
+
+def complete_task(student_id, task_id):
+    """Mark a task done and drop its remaining planned sessions."""
+    with get_connection(student_id) as conn:
+        found = conn.execute("UPDATE app.tasks SET status = 'done' WHERE id = %s AND student_id = %s",
+                             (task_id, student_id)).rowcount
+        if found:
+            conn.execute("DELETE FROM app.study_sessions WHERE task_id = %s AND status = 'planned'",
+                         (task_id,))
+        return found > 0
+
+
+def get_sessions(student_id):
+    return _all(student_id,
+                "SELECT s.id, s.student_id, s.task_id, s.starts_at AS start_time, s.minutes, "
+                "s.status, s.topic, s.completed_at, t.title, t.subject_id "
+                "FROM app.study_sessions s JOIN app.tasks t ON t.id = s.task_id "
+                "WHERE s.student_id = %s ORDER BY s.starts_at, s.id", (student_id,))
 
 
 def replace_planned_for(student_id, task_ids, sessions):
     """Replace the planned sessions of the given tasks only."""
-    with get_connection() as conn:
-        conn.executemany(
-            "DELETE FROM study_schedules WHERE student_id = ? AND task_id = ? "
-            "AND status = 'planned'",
-            [(student_id, task_id) for task_id in task_ids])
-        conn.executemany(
-            "INSERT INTO study_schedules (student_id, task_id, start_time, minutes, topic) "
-            "VALUES (?, ?, ?, ?, ?)",
-            [(student_id, s["task_id"], s["start_time"], s["minutes"], s.get("topic"))
+    with get_connection(student_id) as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM app.study_sessions WHERE student_id = %s "
+                    "AND task_id = ANY(%s) AND status = 'planned'", (student_id, list(task_ids)))
+        cur.executemany(
+            "INSERT INTO app.study_sessions (institution_id, student_id, task_id, starts_at, "
+            "minutes, topic) VALUES (app.my_institution(), %s, %s, %s, %s, %s)",
+            [(student_id, s["task_id"], from_india(s["start_time"]), s["minutes"], s.get("topic"))
              for s in sessions])
 
 
-def add_subject(student_id, name):
-    with get_connection() as conn:
-        return conn.execute(
-            "INSERT INTO subjects (student_id, name) VALUES (?, ?)",
-            (student_id, name)).lastrowid
-
-
-def get_or_create_subject(student_id, name):
-    with get_connection() as conn:
-        row = conn.execute(
-            "SELECT id FROM subjects WHERE student_id = ? AND name = ?",
-            (student_id, name)).fetchone()
-        if row:
-            return row["id"]
-        return conn.execute(
-            "INSERT INTO subjects (student_id, name) VALUES (?, ?)",
-            (student_id, name)).lastrowid
-
-
-def list_subjects(student_id):
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT * FROM subjects WHERE student_id = ? ORDER BY name",
-            (student_id,)).fetchall()
-        return [dict(row) for row in rows]
-
-
-def get_subject(student_id, subject_id):
-    with get_connection() as conn:
-        row = conn.execute("SELECT * FROM subjects WHERE id = ? AND student_id = ?",
-                           (subject_id, student_id)).fetchone()
-        return dict(row) if row else None
-
-
-def rename_subject(student_id, subject_id, name):
-    with get_connection() as conn:
-        return conn.execute("UPDATE subjects SET name = ? WHERE id = ? AND student_id = ?",
-                            (name, subject_id, student_id)).rowcount > 0
-
-
-def delete_subject(student_id, subject_id):
-    """Remove a subject. Tasks and quiz history are kept, without a subject."""
-    with get_connection() as conn:
-        if not _owns(conn, "subjects", student_id, subject_id):
+def complete_session(student_id, session_id, now=None):
+    """Mark a session done and remember when it was finished."""
+    finished = (now or clock.now()).replace(second=0, microsecond=0, tzinfo=clock.INDIA)
+    with get_connection(student_id) as conn:
+        session = conn.execute("SELECT task_id FROM app.study_sessions "
+                               "WHERE id = %s AND student_id = %s FOR UPDATE",
+                               (session_id, student_id)).fetchone()
+        if session is None:
             return False
-        conn.execute("UPDATE tasks SET subject_id = NULL WHERE subject_id = ?", (subject_id,))
-        for table in ("quiz_results", "quizzes"):
-            conn.execute(f"UPDATE {table} SET subject_id = NULL WHERE subject_id = ?",
-                         (subject_id,))
-        conn.execute("DELETE FROM subjects WHERE id = ?", (subject_id,))
+        conn.execute("UPDATE app.study_sessions SET status = 'done', "
+                     "completed_at = %s WHERE id = %s AND status <> 'done'", (finished, session_id))
+        conn.execute(f"UPDATE app.tasks t SET status = 'done' WHERE t.id = %s AND t.minutes <= {DONE}",
+                     (session["task_id"],))
         return True
 
 
-def set_exam_date(student_id, subject_id, exam_date):
-    """exam_date is 'YYYY-MM-DD', or None to clear it."""
-    with get_connection() as conn:
+# ---- Notes and chat ----
+
+NOTE = "SELECT id, student_id, title, content, created_at FROM app.notes WHERE student_id = %s"
+
+
+def save_note(student_id, title, content):
+    return _add(student_id, "notes", student_id=student_id, title=title, content=content)
+
+
+def get_notes(student_id):
+    return _all(student_id, NOTE + " ORDER BY id DESC", (student_id,))
+
+
+def get_note(student_id, note_id):
+    """One note with its highlights, or None."""
+    with get_connection(student_id) as conn:
+        note = plain(conn.execute(NOTE + " AND id = %s", (student_id, note_id)).fetchone())
+        if note:
+            note["highlights"] = conn.execute(
+                'SELECT start_at AS start, end_at AS "end", style FROM app.note_highlights '
+                "WHERE note_id = %s ORDER BY id", (note_id,)).fetchall()
+        return note
+
+
+def set_highlights(student_id, note_id, highlights):
+    """Replace a note's highlights: a list of start, end and style."""
+    with get_connection(student_id) as conn, conn.cursor() as cur:
+        # Locked, so that two saves at once cannot mix their highlights
+        if not cur.execute("SELECT 1 FROM app.notes WHERE id = %s AND student_id = %s FOR UPDATE",
+                           (note_id, student_id)).fetchone():
+            return False
+        cur.execute("DELETE FROM app.note_highlights WHERE note_id = %s", (note_id,))
+        cur.executemany(
+            "INSERT INTO app.note_highlights (institution_id, student_id, note_id, start_at, "
+            "end_at, style) VALUES (app.my_institution(), %s, %s, %s, %s, %s)",
+            [(student_id, note_id, h["start"], h["end"], h["style"]) for h in highlights])
+        return True
+
+
+def delete_note(student_id, note_id):
+    return _change(student_id, "DELETE FROM app.notes WHERE id = %s AND student_id = %s",
+                   (note_id, student_id)) > 0
+
+
+def add_interaction(student_id, role, message):
+    _add(student_id, "chat_messages", student_id=student_id, role=role, message=message)
+
+
+def get_interactions(student_id):
+    return _all(student_id, "SELECT id, student_id, role, message, created_at "
+                "FROM app.chat_messages WHERE student_id = %s ORDER BY id", (student_id,))
+
+
+# ---- Practice quizzes ----
+
+def add_asked_questions(student_id, topic, questions):
+    with get_connection(student_id) as conn, conn.cursor() as cur:
+        cur.executemany("INSERT INTO app.asked_questions (institution_id, student_id, topic, question) "
+                        "VALUES (app.my_institution(), %s, %s, %s)",
+                        [(student_id, topic, q) for q in questions])
+
+
+def get_asked_questions(student_id, topic, limit=60):
+    return [row["question"] for row in _all(
+        student_id, "SELECT question FROM app.asked_questions WHERE student_id = %s "
+        "AND lower(topic) = lower(%s) ORDER BY id DESC LIMIT %s", (student_id, topic, limit))]
+
+
+def add_quiz(student_id, topic, asked, questions, subject_id=None):
+    """Save a practice quiz and return its ID."""
+    with transaction():
+        quiz_id = _add(student_id, "quizzes", kind="practice", owner_id=student_id, topic=topic,
+                       subject_id=subject_id, asked=asked, status="open")
+        with get_connection(student_id) as conn, conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO app.quiz_questions (institution_id, quiz_id, position, question, "
+                "options) VALUES (app.my_institution(), %s, %s, %s, %s)", [
+                    (quiz_id, position, q["question"], json.dumps(q["options"]))
+                    for position, q in enumerate(questions, start=1)])
+            cur.executemany(
+                "INSERT INTO app.quiz_answer_keys (institution_id, question_id, answer, explanation) "
+                "SELECT institution_id, id, %s, %s FROM app.quiz_questions "
+                "WHERE quiz_id = %s AND position = %s", [
+                    (q["answer"], q["explanation"], quiz_id, position)
+                    for position, q in enumerate(questions, start=1)])
+        return quiz_id
+
+
+def get_quiz(student_id, quiz_id):
+    """A practice quiz with its questions, correct answers and, once submitted, the answers
+    given. For the server only: never send it to the browser as it is."""
+    with get_connection(student_id) as conn:
+        quiz = conn.execute(
+            "SELECT q.id, q.topic, q.subject_id, q.asked, a.id AS attempt_id FROM app.quizzes q "
+            "LEFT JOIN app.quiz_attempts a ON a.quiz_id = q.id AND a.student_id = q.owner_id "
+            "WHERE q.id = %s AND q.owner_id = %s AND q.kind = 'practice'",
+            (as_uuid(str(quiz_id)), student_id)).fetchone()
+        if quiz is None:
+            return None
+        quiz["questions"] = conn.execute(
+            "SELECT q.question, q.options, k.answer, k.explanation FROM app.quiz_questions q "
+            "JOIN app.quiz_answer_keys k ON k.question_id = q.id WHERE q.quiz_id = %s "
+            "ORDER BY q.position", (quiz["id"],)).fetchall()
+        quiz["given"] = quiz["attempt_id"] and [r["given_answer"] for r in conn.execute(
+            "SELECT given_answer FROM app.attempt_answers WHERE attempt_id = %s ORDER BY position",
+            (quiz["attempt_id"],))]
+        return quiz
+
+
+def unfinished_quizzes(student_id, limit=20):
+    with get_connection(student_id) as conn:
         return conn.execute(
-            "UPDATE subjects SET exam_date = ? WHERE id = ? AND student_id = ?",
-            (exam_date, subject_id, student_id)).rowcount > 0
+            "SELECT q.id, q.topic, q.subject_id, q.created_at, "
+            "(SELECT count(*) FROM app.quiz_questions x WHERE x.quiz_id = q.id) AS questions "
+            "FROM app.quizzes q WHERE q.owner_id = %s AND q.kind = 'practice' "
+            "AND NOT EXISTS (SELECT 1 FROM app.quiz_attempts a WHERE a.quiz_id = q.id) "
+            "ORDER BY q.created_at DESC, q.id LIMIT %s", (student_id, limit)).fetchall()
 
 
-def add_subject_columns():
-    """Columns that link tasks and quiz results to a subject."""
-    with get_connection() as conn:
-        for table in ("tasks", "quiz_results"):
-            existing = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
-            if "subject_id" not in existing:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN subject_id INTEGER")
-        existing = [r["name"] for r in conn.execute("PRAGMA table_info(tasks)")]
-        for column in ("source", "start_date"):          # used by Plan this subject
-            if column not in existing:
-                conn.execute(f"ALTER TABLE tasks ADD COLUMN {column} TEXT")
+def add_attempt(student_id, quiz_id, score, total, answers):
+    """Save a submitted quiz. answers is a list of (question, given, correct answer).
+
+    The database accepts one attempt per quiz and raises UniqueViolation for a second."""
+    with transaction():
+        attempt_id = _add(student_id, "quiz_attempts", quiz_id=quiz_id, student_id=student_id,
+                          score=score, total=total)
+        with get_connection(student_id) as conn, conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO app.attempt_answers (institution_id, attempt_id, student_id, position, "
+                "question, given_answer, correct_answer, is_correct) "
+                "VALUES (app.my_institution(), %s, %s, %s, %s, %s, %s, %s)",
+                [(attempt_id, student_id, position, question, given, correct, given == correct)
+                 for position, (question, given, correct) in enumerate(answers, start=1)])
+        return attempt_id
+
+
+def add_quiz_result(student_id, topic, score, total, mistakes=(), subject_id=None):
+    """Save a result without its quiz. mistakes is a list of (question, given, correct)."""
+    with transaction():
+        quiz_id = add_quiz(student_id, topic, total, [], subject_id)
+        return add_attempt(student_id, quiz_id, score, total, mistakes)
+
+
+def get_quiz_history(student_id):
+    return _all(student_id,
+                "SELECT q.topic, a.score, a.total, a.submitted_at AS taken_at, q.subject_id "
+                "FROM app.quiz_attempts a JOIN app.quizzes q ON q.id = a.quiz_id "
+                "WHERE a.student_id = %s AND q.kind = 'practice' ORDER BY a.id DESC", (student_id,))
+
+
+def get_mistakes(student_id):
+    return _all(student_id,
+                "SELECT q.topic, q.subject_id, a.id AS quiz_id, i.question, i.correct_answer "
+                "FROM app.attempt_answers i JOIN app.quiz_attempts a ON a.id = i.attempt_id "
+                "JOIN app.quizzes q ON q.id = a.quiz_id "
+                "WHERE a.student_id = %s AND q.kind = 'practice' AND NOT i.is_correct "
+                "ORDER BY i.id DESC", (student_id,))

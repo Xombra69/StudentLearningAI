@@ -19,7 +19,8 @@ def find(student, subject_id):
 
 
 def describe(student, subject):
-    info = performance_agent.subject_summary(student["id"], subject["id"])
+    with db.transaction():
+        info = performance_agent.subject_summary(student["id"], subject["id"])
     return {**subject, "exam": subjects.exam_status(subject["exam_date"]),
             "topics_total": info["total"], "topics_mastered": info["mastered"],
             "quizzes": info["quizzes"], "quiz_average": info["quiz_average"],
@@ -29,7 +30,8 @@ def describe(student, subject):
 
 @router.get("", response_model=list[Subject])
 def list_subjects(student: Student):
-    return [describe(student, s) for s in db.list_subjects(student["id"])]
+    with db.transaction():
+        return [describe(student, s) for s in db.list_subjects(student["id"])]
 
 
 @router.post("", response_model=SubjectDetail, status_code=201)

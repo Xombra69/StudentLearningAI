@@ -1,7 +1,9 @@
 import pytest
 
+from app import storage
 from app.database import db
 from app.rag import ingest, library, retriever
+from tests.database import add_student
 
 
 def names(student_id, subject_id=None):
@@ -16,7 +18,7 @@ def sources(found):
 def shelves(sid):
     """Two subjects with one file each, and a second student with one file."""
     class S:
-        one, two = sid, db.add_student("Two", "BSc")
+        one, two = sid, add_student("Two", "BSc")
         graphs, cooking = db.add_subject(sid, "Graphs"), db.add_subject(sid, "Cooking")
     S.other = db.add_subject(S.two, "Graphs")
     assert library.add_file(S.one, S.graphs, "graphs.txt",
@@ -70,7 +72,7 @@ def test_moving_never_overwrites(shelves):
     assert library.move_file(s.one, s.graphs, s.cooking, "same.txt") == (
         False, "same.txt is already in that subject")
     for subject, text in ((s.graphs, "A file in Graphs."), (s.cooking, "A file in Cooking.")):
-        assert (ingest.subject_dir(s.one, subject) / "same.txt").read_text() == text
+        assert text in [p["text"] for p in ingest.load_pages(s.one, subject)]
 
 
 def test_removing_files_and_subjects(shelves):
@@ -86,29 +88,41 @@ def test_removing_files_and_subjects(shelves):
     assert sources(retriever.search(s.two, "people", 5)) == ["other.txt"]
 
 
-def test_empty_library_has_no_index(sid):
-    solo = db.add_subject(sid, "Solo")
-    library.add_file(sid, solo, "only.txt", b"Just one small file.")
-    assert retriever.index_path(sid).exists()
-    library.remove_file(sid, solo, "only.txt")
+def test_an_empty_library_does_not_load_the_model(sid, monkeypatch):
+    monkeypatch.setattr(retriever, "get_model", None)
     assert retriever.search(sid, "file", 3) == []
-    assert not retriever.index_path(sid).exists()
 
 
-def test_old_shared_library_moves_to_the_first_profile(shelves, monkeypatch):
+def test_files_leave_storage_with_their_record(shelves):
+    def stored():
+        return sorted(p.read_bytes()[:7] for p in storage.FILES_DIR.rglob("*") if p.is_file())
+
     s = shelves
-    ingest.LEGACY_DIR.mkdir()
-    (ingest.LEGACY_DIR / "old.txt").write_text("Old shared notes about rdf triples.")
-    ingest.LEGACY_INDEX.write_text("old index")
-    library.migrate_legacy()
-    assert "old.txt" in names(s.one)
-    assert "General" in [x["name"] for x in db.list_subjects(s.one)]
-    assert list(ingest.LEGACY_DIR.iterdir()) == []
-    assert not ingest.LEGACY_INDEX.exists()
-    assert "old.txt" in sources(retriever.search(s.one, "rdf triples", 3))
-    assert names(s.two) == ["other.txt"]
+    assert stored() == [b"A graph", b"Boil ri", b"Social "]
+    library.remove_file(s.one, s.cooking, "cooking.txt")
+    library.add_file(s.one, s.graphs, "GRAPHS.txt", b"Refused: the same name")
+    assert stored() == [b"A graph", b"Social "]
+    library.delete_subject(s.one, s.graphs)
+    assert stored() == [b"Social "]
 
-    builds = []
-    monkeypatch.setattr(retriever, "build_index", builds.append)
-    library.migrate_legacy()
-    assert builds == []                 # nothing left to move
+
+def test_a_file_is_not_kept_if_its_record_cannot_be_saved(shelves, monkeypatch):
+    before = sorted(storage.FILES_DIR.rglob("*"))
+
+    def fail(*args):
+        raise RuntimeError
+
+    monkeypatch.setattr(db, "add_document", fail)
+    with pytest.raises(RuntimeError):
+        library.add_file(shelves.one, shelves.graphs, "new.txt", b"New text")
+    assert sorted(storage.FILES_DIR.rglob("*")) == before
+
+
+def test_text_the_database_cannot_store_is_cleaned(sid):
+    subject = db.add_subject(sid, "Odd")
+    assert library.add_file(sid, subject, "odd.txt", b"Zero\0 bytes \xff here")[0]
+    assert retriever.search(sid, "zero", 1)[0]["text"] == "Zero bytes \ufffd here"
+
+
+def test_a_question_without_words_still_works(shelves):
+    assert retriever.search(shelves.one, "???", 1)[0]["score"] == 0.0

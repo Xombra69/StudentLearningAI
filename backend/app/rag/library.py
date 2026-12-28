@@ -1,7 +1,9 @@
 import logging
-import shutil
 from pathlib import Path
 
+from psycopg.errors import UniqueViolation
+
+from app import storage
 from app.core.errors import RuleError
 from app.database import db
 from app.rag import ingest, retriever
@@ -25,104 +27,82 @@ def check_file(student_id, name, size, waiting=0):
         raise RuleError("Your library is full (100 MB). Remove some files first.")
 
 
-def kind_of(path):
-    return Path(path).suffix.lower().lstrip(".")
-
-
-def files_of(student_id, subject_id):
-    folder = ingest.subject_dir(student_id, subject_id)
-    if not folder.exists():
-        return []
-    files = [{"name": p.name, "kind": kind_of(p), "size": p.stat().st_size,
-              "subject_id": subject_id}
-             for p in folder.iterdir() if kind_of(p) in TYPES]
-    return sorted(files, key=lambda f: f["name"].casefold())
+def kind_of(name):
+    return Path(name).suffix.lower().lstrip(".")
 
 
 def list_files(student_id, subject_id=None):
-    """Files of one subject, or of every subject of the student."""
-    ids = ([subject_id] if subject_id is not None
-           else [s["id"] for s in db.list_subjects(student_id)])
-    return [f for sid in ids for f in files_of(student_id, sid)]
+    """Files of one subject, or of every subject of the student in order of its name."""
+    files = [{k: d[k] for k in ("name", "kind", "size", "subject_id")}
+             for d in db.list_documents(student_id, subject_id)]
+    if subject_id is None:
+        place = {s["id"]: n for n, s in enumerate(db.list_subjects(student_id))}
+        files.sort(key=lambda f: place.get(f["subject_id"], len(place)))
+    return files
+
+
+def files_of(student_id, subject_id):
+    return list_files(student_id, subject_id)
+
+
+def _find(student_id, subject_id, name):
+    """Names that differ only in capital letters count as the same file."""
+    return next((d for d in db.list_documents(student_id, subject_id)
+                 if d["name"].casefold() == name.casefold()), None)
 
 
 def add_file(student_id, subject_id, name, data):
-    with retriever.changing:
-        return _add_file(student_id, subject_id, name, data)
-
-
-def _add_file(student_id, subject_id, name, data):
-    folder = ingest.subject_dir(student_id, subject_id)
-    path = folder / Path(name).name
-    if kind_of(path) not in TYPES:
-        return False, f"{path.name}: use a PDF, Word, text or Markdown file"
-    if path.exists():
-        return False, f"{path.name} is already in this subject"
-    folder.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    kind = kind_of(name)
+    if kind not in TYPES:
+        return False, f"{name}: use a PDF, Word, text or Markdown file"
+    if _find(student_id, subject_id, name):
+        return False, f"{name} is already in this subject"
     try:
-        if not any(p["text"] for p in ingest.load_pages(student_id, subject_id)
-                   if p["source"] == path.name):
+        pages = ingest.read_pages(kind, data)
+        if not any(pages):
             raise RuleError("no readable text (is it a scanned PDF?)")
-        retriever.build_index(student_id)
+        chunks = retriever.embed_pages(pages)
     except Exception as error:
-        path.unlink(missing_ok=True)
         reason = error if isinstance(error, RuleError) else "the file could not be read"
         if reason is not error:
             log.warning("A file could not be read: %s", type(error).__name__)
-        return False, f"Could not add {path.name}: {reason}"
-    return True, f"Added {path.name}"
+        return False, f"Could not add {name}: {reason}"
+    path = storage.new_path(student_id)
+    storage.save(path, data)
+    try:
+        db.add_document(student_id, subject_id, name, kind, len(data), path, chunks)
+    except BaseException as error:
+        storage.delete(path)
+        if isinstance(error, UniqueViolation):      # added by another request meanwhile
+            return False, f"{name} is already in this subject"
+        raise
+    return True, f"Added {name}"
 
 
 def remove_file(student_id, subject_id, name):
-    with retriever.changing:
-        (ingest.subject_dir(student_id, subject_id) / Path(name).name).unlink(missing_ok=True)
-        retriever.build_index(student_id)
+    document = _find(student_id, subject_id, name)
+    if document and db.delete_document(student_id, document["id"]):
+        storage.delete(document["storage_path"])
 
 
 def move_file(student_id, from_id, to_id, name):
-    name = Path(name).name
-    source = ingest.subject_dir(student_id, from_id) / name
-    target = ingest.subject_dir(student_id, to_id) / name
-    with retriever.changing:
-        if target.exists():
-            return False, f"{name} is already in that subject"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(source), target)
-        retriever.build_index(student_id)
+    document = _find(student_id, from_id, name)
+    if document is None:
+        return False, f"{name} is no longer there"
+    taken = False, f"{name} is already in that subject"
+    if _find(student_id, to_id, name):
+        return taken
+    try:
+        db.move_document(student_id, document["id"], to_id)
+    except UniqueViolation:
+        return taken
     return True, f"Moved {name}"
 
 
 def delete_subject(student_id, subject_id):
-    with retriever.changing:
-        if not db.delete_subject(student_id, subject_id):
-            return False
-        shutil.rmtree(ingest.subject_dir(student_id, subject_id), ignore_errors=True)
-        retriever.build_index(student_id)
+    documents = db.list_documents(student_id, subject_id)
+    if not db.delete_subject(student_id, subject_id):
+        return False
+    for document in documents:
+        storage.delete(document["storage_path"])
     return True
-
-
-def migrate_legacy():
-    """Move the old shared library to the first profile, subject 'General'."""
-    legacy = ingest.LEGACY_DIR
-    students = db.list_students()
-    if not legacy.exists() or not students:
-        return
-    files = [p for p in legacy.iterdir() if p.is_file() and kind_of(p) in TYPES]
-    if not files:
-        return
-    owner = students[0]["id"]
-    subject_id = db.get_or_create_subject(owner, "General")
-    folder = ingest.subject_dir(owner, subject_id)
-    folder.mkdir(parents=True, exist_ok=True)
-    moved = 0
-    for path in files:
-        if not (folder / path.name).exists():
-            shutil.move(str(path), folder / path.name)
-            moved += 1
-    if moved:
-        ingest.LEGACY_INDEX.unlink(missing_ok=True)
-        try:
-            retriever.build_index(owner)
-        except Exception:
-            pass  # the first search will build the index instead
