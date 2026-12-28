@@ -6,3 +6,6 @@ __pycache__/
 data/
 
 project_code.txt
+
+# Firebase administrator keys
+*firebase-admin*.json

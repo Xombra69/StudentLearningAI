@@ -1,8 +1,6 @@
 """One student can never see or change another's data, and errors reveal nothing."""
 import pytest
 
-from app import config
-from app.core import identity
 from app.database import db
 from app.rag import ingest, library
 from app.services import jobs, progress, quizzes
@@ -106,7 +104,7 @@ def test_unknown_students_are_refused(server, sid, student):
         assert server.get(url, headers=headers).status_code == 401
 
 
-def test_every_request_except_health_needs_a_student(server):
+def test_every_request_except_health_needs_a_sign_in(server):
     paths = server.get("/openapi.json").json()["paths"]
     assert len(paths) >= 30
     for path, methods in paths.items():
@@ -131,18 +129,3 @@ def test_only_our_website_may_call_from_a_browser(api):
     bad = api.get("/me", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in bad.headers
     assert api.get("/me", headers={"Host": "evil.example"}).status_code == 400
-
-
-def test_refuses_to_start_on_a_server(monkeypatch):
-    for name in identity.HOST_MARKERS:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(config, "APP_ENV", "local")
-    identity.check_safe_to_start()
-    monkeypatch.setenv("RENDER", "true")
-    with pytest.raises(RuntimeError, match="looks like a server"):
-        identity.check_safe_to_start()
-    monkeypatch.delenv("RENDER")
-    for value in ("", "production", "Local"):
-        monkeypatch.setattr(config, "APP_ENV", value)
-        with pytest.raises(RuntimeError, match="no real sign-in"):
-            identity.check_safe_to_start()

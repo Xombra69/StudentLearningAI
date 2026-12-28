@@ -13,7 +13,7 @@ from scripts import local_postgres
 
 local_postgres.start()      # before the app can read any other database address
 
-from app import config, storage  # noqa: E402
+from app import config, firebase, storage  # noqa: E402
 from app.main import app  # noqa: E402
 from app.rag import retriever  # noqa: E402
 from app.utils import llm_client  # noqa: E402
@@ -40,12 +40,19 @@ def no_gemini(*args, **kwargs):
     pytest.fail("A test tried to call Gemini")
 
 
+def no_firebase(*args, **kwargs):
+    pytest.fail("A test tried to call Firebase")
+
+
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "FILES_DIR", tmp_path / "files")
     monkeypatch.setattr(config, "UPLOAD_DIR", tmp_path / "uploads")
     monkeypatch.setattr(retriever, "get_model", FakeModel)
     monkeypatch.setattr(llm_client.genai, "Client", no_gemini)
+    monkeypatch.setattr(firebase, "settings", lambda: {"project_id": "test-project"})
+    monkeypatch.setattr(firebase, "call", no_firebase)
+    monkeypatch.setattr(firebase, "_get_certs", no_firebase)
     database.empty()
     return tmp_path
 

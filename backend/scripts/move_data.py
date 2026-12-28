@@ -382,6 +382,9 @@ def compare(conn, old, files, ids):
 def remove_rehearsal(conn, name=REHEARSAL):
     """Delete an earlier rehearsal, and only that. Returns the paths of its stored files."""
     paths = []
+    if conn.execute("SELECT 1 FROM app.users u JOIN app.institutions i ON i.id = u.institution_id "
+                    "WHERE i.name = %s AND u.firebase_uid IS NOT NULL", (name,)).fetchone():
+        sys.exit("The test copy now has accounts that people sign in with, so it was kept.")
     found = conn.execute("SELECT id FROM app.institutions WHERE name = %s", (name,)).fetchall()
     for row in found:
         paths += [d["storage_path"] for d in conn.execute(

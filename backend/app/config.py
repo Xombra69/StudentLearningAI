@@ -13,7 +13,12 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
 SUPABASE_SECRET_KEY = os.getenv("SUPABASE_SECRET_KEY", "")
 
-# Must be exactly "local" until real sign-in exists (step 6)
+FIREBASE_ADMIN_JSON = os.getenv("FIREBASE_ADMIN_JSON", "")       # on a server
+FIREBASE_ADMIN_FILE = BASE_DIR / "firebase-admin.json"          # on this computer
+
+# "local" on your own computer, "production" on a server
 APP_ENV = os.getenv("APP_ENV", "")
+ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+                 if h.strip()]
 WEB_ORIGINS = [o.strip() for o in os.getenv("WEB_ORIGINS", "http://localhost:3000").split(",")
                if o.strip()]

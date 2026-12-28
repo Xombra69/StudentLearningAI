@@ -1,0 +1,119 @@
+"""Accounts, managed by administrators. The database makes sure that an administrator only
+reaches their own institution, and that at least one administrator stays active."""
+import logging
+
+from psycopg.errors import CheckViolation, UniqueViolation
+
+from app import firebase
+from app.core.errors import NotFound, RuleError
+from app.database import db
+
+log = logging.getLogger("uvicorn.error")
+PROFILES = {"student": "student_profiles", "faculty": "faculty_profiles"}
+PERSON = ("SELECT id, name, email, role, active, firebase_uid IS NOT NULL AS can_sign_in "
+          "FROM app.users")
+
+
+def signed_in(uid):
+    """The active person with this Firebase ID, or None."""
+    with db.get_connection() as conn:
+        return conn.execute("SELECT id, institution_id, role, name FROM app.sign_in(%s)",
+                            (uid,)).fetchone()
+
+
+def people(admin_id, role=None):
+    with db.get_connection(admin_id) as conn:
+        return conn.execute(f"{PERSON} WHERE %s::text IS NULL OR role = %s ORDER BY lower(name), id",
+                            (role, role)).fetchall()
+
+
+def _person(conn, person_id):
+    person = conn.execute(f"{PERSON} WHERE id = %s", (person_id,)).fetchone()
+    if person is None:
+        raise NotFound("Person")
+    return person
+
+
+def _uid(conn, person_id):
+    return conn.execute("SELECT firebase_uid FROM app.users WHERE id = %s",
+                        (person_id,)).fetchone()["firebase_uid"]
+
+
+def add(admin_id, name, email, role, programme=""):
+    """Create an account and email a link for choosing a password."""
+    try:
+        with db.get_connection(admin_id) as conn:
+            # Saved first: if the address is in use, Firebase is never asked
+            person_id = conn.execute(
+                "INSERT INTO app.users (institution_id, name, email, role) "
+                "VALUES (app.my_institution(), %s, %s, %s) RETURNING id",
+                (name, email, role)).fetchone()["id"]
+            add_profile(conn, person_id, role, programme)
+            connect(conn, person_id, email)
+            person = _person(conn, person_id)
+    except UniqueViolation:
+        raise RuleError("That email address already has an account.") from None
+    return {**person, "email_sent": send_invitation(email)}
+
+
+def add_profile(conn, person_id, role, programme=""):
+    if role in PROFILES:
+        conn.execute(f"INSERT INTO app.{PROFILES[role]} (user_id, institution_id) "
+                     "SELECT id, institution_id FROM app.users WHERE id = %s", (person_id,))
+    if role == "student" and programme:
+        conn.execute("UPDATE app.student_profiles SET programme = %s WHERE user_id = %s",
+                     (programme, person_id))
+
+
+def connect(conn, person_id, email):
+    """Give a person in our database an account in Firebase."""
+    uid = firebase.create_account(email)
+    try:
+        conn.execute("UPDATE app.users SET firebase_uid = %s WHERE id = %s", (uid, person_id))
+    except BaseException:
+        firebase.delete_account(uid)
+        raise
+
+
+def send_invitation(email):
+    """Returns False if the email could not be sent. The account still exists."""
+    try:
+        firebase.send_password_email(email)
+        return True
+    except firebase.FirebaseError as error:
+        log.warning("A password email could not be sent: %s", error)
+        return False
+
+
+def invite_again(admin_id, person_id):
+    with db.get_connection(admin_id) as conn:
+        person = _person(conn, person_id)
+    if not (person["active"] and person["can_sign_in"]):
+        raise RuleError("This person cannot sign in, so no email was sent.")
+    if not send_invitation(person["email"]):
+        raise RuleError("The email could not be sent. Try again in a few minutes.")
+
+
+def change(admin_id, person_id, name=None, active=None):
+    """Rename someone, or switch their account off or on. It works on their next request."""
+    try:
+        with db.get_connection(admin_id) as conn:
+            before = _person(conn, person_id)
+            uid = _uid(conn, person_id)     # read first: a person switched off sees nothing
+            conn.execute("UPDATE app.users SET name = coalesce(%s, name), "
+                         "active = coalesce(%s, active) WHERE id = %s", (name, active, person_id))
+            if uid and active is not None and active != before["active"]:
+                try:
+                    firebase.set_disabled(uid, not active)
+                except firebase.FirebaseError as error:
+                    if active:
+                        raise
+                    # Our own database already refuses them
+                    log.warning("An account could not be disabled in Firebase: %s", error)
+            if admin_id == person_id:
+                # Someone who switched their own account off can no longer read it
+                return {**before, "name": name or before["name"],
+                        "active": before["active"] if active is None else active}
+            return _person(conn, person_id)
+    except CheckViolation:
+        raise RuleError("An institution needs at least one active administrator.") from None

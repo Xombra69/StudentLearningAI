@@ -9,3 +9,5 @@ pypdf==7.4.2
 python-docx==1.2.0
 psycopg[binary,pool]==3.3.11
 httpx==0.29.0
+google-auth[requests]==2.63.7
+cryptography==51.0.1

@@ -13,11 +13,12 @@ from psycopg import OperationalError
 from psycopg.errors import UniqueViolation
 
 from app import config
-from app.api import jobs, library, planner, profile, progress, study, subjects
+from app.api import account, jobs, library, planner, profile, progress, study, subjects
 from app.core.errors import NotFound, RuleError
 from app.core.identity import check_safe_to_start
 from app.core.limits import BodyLimit
 from app.database import db
+from app.firebase import FirebaseError
 from app.schemas import Health
 from app.services.jobs import Worker
 
@@ -35,15 +36,18 @@ async def lifespan(app):
     db.close()
 
 
+LOCAL = config.APP_ENV == "local"
+
 app = FastAPI(
-    title="Student Learning API", version="0.3.0", lifespan=lifespan,
+    title="Student Learning API", version="0.4.0", lifespan=lifespan,
+    openapi_url="/openapi.json" if LOCAL else None,     # no public documentation page
     description="Runs on your own computer with a copy of the data. Click **Authorize** "
                 "and enter a student ID to try the requests. Times are India time.")
 app.add_middleware(BodyLimit)
 app.add_middleware(CORSMiddleware, allow_origins=config.WEB_ORIGINS,
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-                   allow_headers=["Content-Type", "X-Test-Student"])
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+                   allow_headers=["Content-Type", "Authorization"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
 
 
 @app.exception_handler(RuleError)
@@ -68,6 +72,13 @@ def database_unreachable(request: Request, error: OperationalError):
                         status_code=503)
 
 
+@app.exception_handler(FirebaseError)
+def firebase_problem(request: Request, error: FirebaseError):
+    log.error("%s %s: Firebase: %s", request.method, request.url.path, error)
+    return JSONResponse({"detail": "The sign-in service did not respond. Try again soon."},
+                        status_code=503)
+
+
 @app.exception_handler(Exception)
 def unexpected(request: Request, error: Exception):
     # The details are printed in the terminal by the server, never sent to the browser
@@ -81,5 +92,5 @@ def health():
     return {"status": "ok", "database": "ok"}
 
 
-for part in (profile, subjects, library, planner, study, progress, jobs):
+for part in (account, profile, subjects, library, planner, study, progress, jobs):
     app.include_router(part.router)

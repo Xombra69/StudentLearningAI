@@ -1,8 +1,7 @@
 # Backend (FastAPI)
 
-The Python API for the new website. **It runs only on your own computer for now**, with a
-copy of the data in a Supabase test project. There is no real sign-in until step 6 of the migration, so it refuses to
-start on a server.
+The Python API for the new website. It is not online yet, and uses a copy of the data in a
+Supabase test project.
 
 ## Set up once
 
@@ -38,6 +37,24 @@ Uploaded files stay in `backend/data/files` until you add the project's secret k
 .venv\Scripts\python scripts\move_data.py --replace
 ```
 
+## Sign-in
+
+Firebase keeps emails and passwords. Our database keeps roles, and is asked on every request, so
+switching an account off works at once. There is no open sign-up: administrators add people.
+
+Save the Firebase administrator key as `backend/firebase-admin.json`. Git ignores it. Then create
+the first administrator, and give a moved profile its owner's email address:
+
+```
+.venv\Scripts\python scripts\accounts.py admin
+.venv\Scripts\python scripts\accounts.py student 137
+```
+
+Each person needs a different email address. Firebase emails a link for choosing a password.
+After this, `move_data.py --replace` refuses to throw away the test copy.
+
+On this computer only, `X-Test-Student` can still be used in place of signing in.
+
 ## Run
 
 ```
@@ -55,7 +72,7 @@ Press `Ctrl+C` in the terminal to stop.
 ```
 
 Tests use a small PostgreSQL on this computer, which the first run prepares in about half a
-minute. They never touch Supabase or your data, and never call Gemini.
+minute. They never touch Supabase or your data, and never call Gemini or Firebase.
 
 The database's security rules have their own checks. Add `--supabase` to run them on the real test
 project, which takes about two minutes and saves nothing there:
@@ -72,6 +89,7 @@ project, which takes about two minutes and saves nothing there:
 | `app/services`, `app/agents`, `app/coordinator` | The rules and agents, copied from the Streamlit app |
 | `app/rag` | Library files and search |
 | `app/database` | Queries and connections |
+| `app/firebase.py` | Checks sign-ins, and creates and switches off Firebase accounts |
 | `app/storage.py` | Where uploaded files are kept: a private Supabase bucket, or `backend/data/files` without a key |
 | `migrations` | Tables and security rules. Never edit one that has already run. Add a new one |
 | `app/core` | Who is asking, and safe errors |
@@ -94,13 +112,16 @@ add your own `GEMINI_API_KEY=` line, then restart the API. See what it used with
 
 ## Working now
 
-Everything the Streamlit app does except creating profiles, which will become accounts made by
-an administrator: today, next activity, subjects, exam plans, planner, library, notes with
+Sign-in with three roles, and administrators adding people and switching accounts off.
+
+Everything the Streamlit app does except creating profiles, which are now accounts made by an
+administrator: today, next activity, subjects, exam plans, planner, library, notes with
 highlights, chat, quizzes and progress.
 
 ## Not built yet
 
-Real sign-in (step 6), and faculty and administrator features (step 7).
+The website's sign-in page and putting the API online (rest of step 6), and faculty features and
+the other administrator features (step 7).
 
 ## Memory
 

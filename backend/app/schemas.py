@@ -123,7 +123,39 @@ class QuizAnswers(Request):
     answers: list[str | None] = Field(max_length=50)
 
 
+Email = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=254,
+                                         pattern=r"^[^\s@]+@[^\s@]+\.[^\s@.]+$")]
+
+
+class PersonCreate(Request):
+    name: Name
+    email: Email
+    role: Literal["student", "faculty", "admin"]
+    programme: str = Field("", max_length=100, description="For students, such as BSc")
+
+
+class PersonUpdate(Request):
+    name: Name | None = None
+    active: bool | None = None
+
+
 # ---- Responses ----
+
+class Account(BaseModel):
+    id: int
+    name: str
+    role: Literal["student", "faculty", "admin"]
+
+
+class PersonRecord(Account):
+    email: str
+    active: bool
+    can_sign_in: bool
+
+
+class NewPerson(PersonRecord):
+    email_sent: bool
+
 
 class Job(BaseModel):
     """result depends on kind: notes, quiz, chat, topics, schedule, next-activity or files."""
