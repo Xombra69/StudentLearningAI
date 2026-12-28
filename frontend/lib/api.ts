@@ -23,7 +23,8 @@ const NO_ANSWER = "The study server can't be reached. Check your connection and 
 export async function api<T>(user: User, path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    // Firebase renews the token by itself when it is about to expire
+    // Firebase renews the token by itself when it is about to expire.
+    // The time limit leaves room for a sleeping server to wake up.
     const token = await user.getIdToken();
     const headers = new Headers(options.headers);
     headers.set("Authorization", `Bearer ${token}`);
@@ -31,7 +32,7 @@ export async function api<T>(user: User, path: string, options: RequestInit = {}
       ...options,
       headers,
       cache: "no-store",
-      signal: options.signal ?? AbortSignal.timeout(20_000),
+      signal: options.signal ?? AbortSignal.timeout(90_000),
     });
   } catch (error) {
     const code = (error as { code?: string }).code ?? "";

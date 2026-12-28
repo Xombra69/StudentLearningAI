@@ -3,17 +3,34 @@
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, type Account } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import styles from "./home.module.css";
 
 const ROLES = { student: "Student", faculty: "Faculty", admin: "Administrator" };
 
+const SLOW = 5_000; // milliseconds before we explain the wait
+
 type View =
   | { kind: "loading" }
   | { kind: "ready"; account: Account }
   | { kind: "problem"; text: string; canRetry: boolean };
+
+function Loading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <p role="status">
+      {slow
+        ? "The study server is waking up. This can take about a minute."
+        : "Loading your account…"}
+    </p>
+  );
+}
 
 export default function AccountHome() {
   const router = useRouter();
@@ -76,7 +93,7 @@ export default function AccountHome() {
         </button>
       </header>
       <main aria-busy={view.kind === "loading"}>
-        {view.kind === "loading" && <p role="status">Loading your account…</p>}
+        {view.kind === "loading" && <Loading />}
         {view.kind === "problem" && (
           <div className={styles.card}>
             <p role="alert">{view.text}</p>

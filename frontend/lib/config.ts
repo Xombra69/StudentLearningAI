@@ -6,3 +6,8 @@ export const API_URL = (
 ).replace(/\/+$/, "");
 
 export const signInIsOpen = API_URL !== "";
+
+/** The free server sleeps when nobody uses it. This starts waking it before it is needed. */
+export function wakeServer() {
+  fetch(`${API_URL}/health`, { mode: "no-cors", cache: "no-store" }).catch(() => {});
+}

@@ -345,7 +345,7 @@ def test_the_script_changes_nothing_after_a_mistake(sid, answers, fake):
 # ---- Starting ----
 
 GOOD = {"APP_DATABASE_URL": "x", "SUPABASE_SECRET_KEY": "x", "FIREBASE_ADMIN_JSON": "x",
-        "ALLOWED_HOSTS": "api.example.com", "WEB_ORIGINS": "https://example.com", "DATABASE_URL": ""}
+        "WEB_ORIGINS": "https://example.com", "DATABASE_URL": ""}
 
 
 @pytest.fixture
@@ -366,7 +366,8 @@ def test_a_server_starts_only_with_safe_settings(production):
             with pytest.raises(RuntimeError, match=name):
                 identity.check_safe_to_start()
     for name, value in (("WEB_ORIGINS", ["http://example.com"]), ("WEB_ORIGINS", ["https://*"]),
-                        ("ALLOWED_HOSTS", ["*"])):
+                        ("ALLOWED_HOSTS", ["*"]),
+                        ("ALLOWED_HOSTS", ["localhost"])):
         with production.context() as m:
             m.setattr(config, name, value)
             with pytest.raises(RuntimeError, match=name):

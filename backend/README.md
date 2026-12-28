@@ -65,6 +65,16 @@ Open http://localhost:8000/docs, click **Authorize** and enter a student ID that
 `move_data.py` printed.
 Press `Ctrl+C` in the terminal to stop.
 
+## Put it online
+
+`render.yaml` in the main folder tells Render how to run the API on its free plan. Render asks for
+four secrets: `APP_DATABASE_URL`, `SUPABASE_SECRET_KEY` and `GEMINI_API_KEY` from `backend/.env`,
+and `FIREBASE_ADMIN_JSON`, which is everything inside `firebase-admin.json`. Never give it
+`DATABASE_URL`: the API refuses to start with it there.
+
+The free server sleeps after 15 minutes without visitors and takes about a minute to wake. It
+forgets files on its own disk when it restarts, so an upload it was still reading must be repeated.
+
 ## Test
 
 ```
@@ -120,8 +130,7 @@ highlights, chat, quizzes and progress.
 
 ## Not built yet
 
-The website's sign-in page and putting the API online (rest of step 6), and faculty features and
-the other administrator features (step 7).
+Faculty features and the other administrator features (step 7).
 
 ## Memory
 

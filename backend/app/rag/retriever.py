@@ -5,6 +5,7 @@ from functools import lru_cache
 
 from fastembed import TextEmbedding
 
+from app import config
 from app.database import db
 
 MODEL_NAME = "BAAI/bge-small-en-v1.5"
@@ -15,7 +16,8 @@ _model = threading.Lock()
 
 @lru_cache(maxsize=1)
 def _load_model():
-    return TextEmbedding(MODEL_NAME)
+    # A small server shares a large machine: one thread per processor would waste its memory
+    return TextEmbedding(MODEL_NAME, threads=1 if config.APP_ENV == "production" else None)
 
 
 def get_model():
@@ -49,3 +51,7 @@ def search(student_id, question, top_k=3, subject_id=None):
     query = next(iter(get_model().query_embed(question)))
     found = db.search_chunks(student_id, query, top_k, subject_id)
     return [{**p, "score": 0.0 if math.isnan(p["score"]) else p["score"]} for p in found]
+
+
+if __name__ == "__main__":      # used while building the server, to store the model
+    print("The search model is ready:", len(next(iter(get_model().embed(["test"])))))

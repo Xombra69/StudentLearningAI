@@ -136,3 +136,10 @@ def test_missing_key_is_a_clear_error(monkeypatch):
     monkeypatch.setattr(llm_client, "GEMINI_API_KEY", "")
     with pytest.raises(RuntimeError, match="GEMINI_API_KEY is not set"):
         llm_client.ask_llm("Hello")
+
+
+def test_files_lost_in_a_restart_are_explained(sid):
+    """The free server forgets files on its own disk whenever it restarts."""
+    job = jobs.create(sid, "files", {"subject_id": 1, "names": ["a.txt"]}, uses_ai=False)
+    assert jobs.run_next()
+    assert "Add them again" in jobs.get(sid, job["id"])["error"]

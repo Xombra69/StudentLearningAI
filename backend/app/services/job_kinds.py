@@ -65,6 +65,8 @@ def next_activity(student_id, job_id, params, progress):
 def add_files(student_id, job_id, params, progress):
     """Read uploaded files into the library. One bad file does not stop the others."""
     folder = config.UPLOAD_DIR / job_id
+    if not folder.exists():
+        raise RuleError("The server restarted before it could read your files. Add them again.")
     results = []
     try:
         for number, name in enumerate(params["names"], start=1):

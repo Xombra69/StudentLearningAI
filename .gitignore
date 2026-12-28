@@ -9,3 +9,6 @@ project_code.txt
 
 # Firebase administrator keys
 *firebase-admin*.json
+
+# The search model, stored here on a server
+backend/model/

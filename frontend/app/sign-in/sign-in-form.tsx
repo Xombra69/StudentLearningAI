@@ -10,6 +10,7 @@ import {
 } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState, type SyntheticEvent } from "react";
+import { wakeServer } from "@/lib/config";
 import { auth } from "@/lib/firebase";
 import styles from "./sign-in.module.css";
 
@@ -41,6 +42,7 @@ export default function SignInForm() {
 
   useLayoutEffect(() => {
     const element = form.current;
+    wakeServer();
     // Also runs right after signing in
     const stop = onAuthStateChanged(auth(), (user) => {
       if (user) router.replace("/home");

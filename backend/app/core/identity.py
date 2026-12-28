@@ -36,14 +36,13 @@ def check_safe_to_start():
     problems = []
     if os.getenv("DATABASE_URL"):
         problems.append("remove DATABASE_URL: the administrator login must not be on a server")
-    for name in ("APP_DATABASE_URL", "SUPABASE_SECRET_KEY", "FIREBASE_ADMIN_JSON", "ALLOWED_HOSTS",
-                 "WEB_ORIGINS"):
+    for name in ("APP_DATABASE_URL", "SUPABASE_SECRET_KEY", "FIREBASE_ADMIN_JSON", "WEB_ORIGINS"):
         if not os.getenv(name):
             problems.append(f"set {name}")
     if any(not origin.startswith("https://") or "*" in origin for origin in config.WEB_ORIGINS):
         problems.append("WEB_ORIGINS may only contain https addresses")
-    if any("*" in host for host in config.ALLOWED_HOSTS):
-        problems.append("ALLOWED_HOSTS may not contain *")
+    if any("*" in host or host in ("localhost", "127.0.0.1") for host in config.ALLOWED_HOSTS):
+        problems.append("set ALLOWED_HOSTS to this server's own address")
     if problems:
         raise RuntimeError("Not safe to start: " + "; ".join(problems))
 
