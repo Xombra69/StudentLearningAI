@@ -1,0 +1,57 @@
+.page {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.intro {
+  max-width: 40rem;
+  padding: 4rem 0 2.5rem;
+}
+
+.intro h1 {
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.intro p {
+  margin-top: 1rem;
+  color: var(--muted);
+}
+
+.status {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--primary);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.heading {
+  margin: 3rem 0 1rem;
+  font-size: 1.5rem;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  list-style: none;
+}
+
+.features li {
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.features h3 {
+  font-size: 1.125rem;
+}
+
+.features p {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 1rem;
+}

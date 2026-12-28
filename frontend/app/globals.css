@@ -1,0 +1,25 @@
+/* Colours carried over from the Streamlit theme (.streamlit/config.toml). */
+:root {
+  color-scheme: dark;
+  --background: #0b1020;
+  --surface: #141b2e;
+  --border: #243158;
+  --text: #e8eef9;
+  --muted: #a9b6d3;
+  --primary: #4c8dff;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  color: var(--text);
+  background: var(--background);
+  font-family: "Source Sans Pro", "Segoe UI", system-ui, sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
