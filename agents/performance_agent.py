@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timedelta
 
 from database import db
+from utils import clock
 
 MASTERED = 75
 
@@ -86,7 +87,7 @@ def subject_summary(student_id, subject_id):
     """Everything the Subjects dashboard shows for one subject."""
     topics = mastery(student_id, subject_id)
     quizzes = [q for q in db.get_quiz_history(student_id) if q["subject_id"] == subject_id]
-    now = datetime.now()
+    now = clock.now()
     upcoming = [s for s in db.get_sessions(student_id)
                 if s["status"] == "planned" and s["subject_id"] == subject_id
                 and datetime.fromisoformat(s["start_time"])

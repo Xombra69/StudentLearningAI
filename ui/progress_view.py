@@ -5,6 +5,7 @@ import streamlit as st
 from agents import performance_agent, recommendation_agent
 from database import db
 from ui import planner_view
+from utils import clock
 
 LEVEL_COLORS = {"Weak": "red", "Developing": "orange", "Strong": "green"}
 SESSION_BADGES = {"done": ":green-badge[Done]", "planned": ":gray-badge[Planned]",
@@ -77,7 +78,7 @@ def show_plan(student_id, subject_id=None):
              if subject_id is None or t["subject_id"] == subject_id]
     if not tasks:
         return
-    now = datetime.now()
+    now = clock.now()
     task_ids = {t["id"] for t in tasks}
     sessions = [s for s in db.get_sessions(student_id) if s["task_id"] in task_ids]
     by_task = {}

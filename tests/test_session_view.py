@@ -1,26 +1,13 @@
-import json
-import tempfile
-from datetime import datetime, timedelta
-from pathlib import Path
-
-from streamlit.testing.v1 import AppTest
+from datetime import timedelta
 
 from agents import notes_agent, quiz_agent
 from database import db
-from ui import session_view
+from rag import library
+from tests.helpers import button, click, values
+from utils import clock
 
-# Stand-ins for the AI, so this test is free and instant
-notes_agent.generate_notes = lambda student_id, sources, topic, progress=None, subject_id=None: (
-    f"## {topic}\n- key point", False)
-session_view.library.list_files = lambda student_id, subject_id=None: [{"name": "notes.txt"}]
-QUESTIONS = [
-    {"question": "What is a node?", "options": ["A", "B", "C", "D"],
-     "answer": "A", "explanation": "Because."},
-    {"question": "What is a link?", "options": ["A", "B", "C", "D"],
-     "answer": "A", "explanation": "Because."},
-]
-quiz_agent.generate_quiz = lambda topic, count, student_id=None, subject_id=None: [
-    dict(q) for q in QUESTIONS]
+QUESTIONS = [{"question": q, "options": ["A", "B", "C", "D"], "answer": "A",
+              "explanation": "Because."} for q in ("What is a node?", "What is a link?")]
 
 
 def page():
@@ -28,54 +15,44 @@ def page():
     session_view.show()
 
 
-def button(app, label):
-    return next(b for b in app.button if b.label == label)
+def test_studying_a_planned_session(sid, open_page, monkeypatch):
+    monkeypatch.setattr(
+        notes_agent, "generate_notes",
+        lambda student_id, sources, topic, progress=None, subject_id=None: (
+            f"## {topic}\n- key point", False))
+    monkeypatch.setattr(library, "list_files",
+                        lambda student_id, subject_id=None: [{"name": "notes.txt"}])
+    monkeypatch.setattr(
+        quiz_agent, "generate_quiz",
+        lambda topic, count, student_id=None, subject_id=None: [dict(q) for q in QUESTIONS])
 
-
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
-    due = (datetime.now().date() + timedelta(days=3)).isoformat()
-    db.add_task(sid, "Social Web", due, 50)
-    task = db.get_tasks(sid)[0]["id"]
-    soon = datetime.now() + timedelta(hours=2)
+    soon = clock.now() + timedelta(hours=2)
+    task = db.add_task(sid, "Social Web", (soon.date() + timedelta(days=3)).isoformat(), 50)
     db.replace_planned_for(sid, [task], [
-        {"task_id": task, "minutes": 25, "topic": "Nodes and edges",
-         "start_time": soon.isoformat(timespec="minutes")},
-        {"task_id": task, "minutes": 25, "topic": "Link types",
-         "start_time": (soon + timedelta(minutes=30)).isoformat(timespec="minutes")},
-    ])
+        {"task_id": task, "minutes": 25, "topic": topic,
+         "start_time": (soon + timedelta(minutes=wait)).isoformat(timespec="minutes")}
+        for topic, wait in (("Nodes and edges", 0), ("Link types", 30))])
 
-    app = AppTest.from_function(page, default_timeout=30)
-    app.session_state["student_id"] = sid
-    app.run()
-    print("Errors on open:", len(app.exception))
-    print("Sessions to choose from:", len(app.selectbox[0].options))
-    print("Tabs:", [t.label for t in app.tabs])
-    print("Session shown:", [s.value for s in app.subheader][0])
+    app = open_page(page)
+    assert len(app.selectbox[0].options) == 2
+    assert [t.label for t in app.tabs] == ["📝 Notes", "🎯 Quiz"]
+    assert values(app.subheader)[0] == "Nodes and edges"
 
-    button(app, "✨ Write notes for this topic").click()
-    app.run()
-    print("Errors after notes:", len(app.exception))
-    print("Notes written:", list(app.session_state["study_notes"].values()))
-    button(app, "💾 Save to my notes").click()
-    app.run()
-    print("Saved in Notes page:", [n["title"] for n in db.get_notes(sid)])
+    click(app, button(app, "✨ Write notes for this topic"))
+    assert list(app.session_state["study_notes"].values()) == [
+        "## Nodes and edges\n- key point"]
+    click(app, button(app, "💾 Save to my notes"))
+    assert [n["title"] for n in db.get_notes(sid)] == ["Nodes and edges"]
 
-    button(app, "✨ Generate quiz").click()
-    app.run()
-    print("Questions shown:", len(app.radio))
+    click(app, button(app, "✨ Generate quiz"))
+    assert len(app.radio) == 2
     app.radio[0].set_value("A")
     app.radio[1].set_value("B")
-    button(app, "Submit answers").click()
-    app.run()
-    print("Errors after quiz:", len(app.exception))
-    print("Quiz saved:", [(h["topic"], h["score"], h["total"]) for h in db.get_quiz_history(sid)])
+    click(app, button(app, "Submit answers"))
+    assert [(h["topic"], h["score"], h["total"]) for h in db.get_quiz_history(sid)] == [
+        ("Nodes and edges", 1, 2)]
 
-    button(app, "Mark done").click()
-    app.run()
-    statuses = [(s["topic"], s["status"]) for s in db.get_sessions(sid)]
-    print("Sessions now:", statuses)
-    print("Left to choose from:", len(app.selectbox[0].options))
-    print("Errors at end:", len(app.exception))
+    click(app, button(app, "Mark done"))
+    assert [(s["topic"], s["status"]) for s in db.get_sessions(sid)] == [
+        ("Nodes and edges", "done"), ("Link types", "planned")]
+    assert len(app.selectbox[0].options) == 1

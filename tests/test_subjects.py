@@ -1,79 +1,86 @@
-import tempfile
-from datetime import datetime, timedelta
-from pathlib import Path
+import json
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
 
 from agents import performance_agent
 from database import db
+from utils import clock
 
 
-def names(rows):
-    return [(r["topic"], r["status"], r["percent"]) for r in rows]
-
-
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
+@pytest.fixture
+def s(sid):
+    """Graphs has one studied topic and two quizzes; Cooking has one quiz."""
     graphs, cooking = db.add_subject(sid, "Graphs"), db.add_subject(sid, "Cooking")
-    soon = datetime.now() + timedelta(hours=3)
-    due = (datetime.now().date() + timedelta(days=5)).isoformat()
-
-    print("--- Tasks and sessions know their subject ---")
-    db.add_task(sid, "Revise graphs", due, 100, graphs)
-    db.add_task(sid, "Boil rice", due, 30, cooking)
+    soon = clock.now() + timedelta(hours=3)
+    due = (clock.today() + timedelta(days=5)).isoformat()
+    revise = db.add_task(sid, "Revise graphs", due, 100, graphs)
+    boil = db.add_task(sid, "Boil rice", due, 30, cooking)
     db.add_task(sid, "No subject task", due, 30)
-    tasks = {t["title"]: t for t in db.get_tasks(sid)}
-    print("Task subjects:", {k: v["subject_id"] for k, v in tasks.items()})
-    topics = ["Nodes", "Edges", "Paths", "Cycles"]
-    import json
-    db.set_task_topics(tasks["Revise graphs"]["id"], json.dumps(topics))
-    db.set_task_topics(tasks["Boil rice"]["id"], json.dumps(["Rice", "Water"]))
-    db.replace_planned_for(sid, [tasks["Revise graphs"]["id"]], [
-        {"task_id": tasks["Revise graphs"]["id"], "minutes": 25, "topic": "Nodes",
+    db.set_task_topics(revise, json.dumps(["Nodes", "Edges", "Paths", "Cycles"]))
+    db.set_task_topics(boil, json.dumps(["Rice", "Water"]))
+    db.replace_planned_for(sid, [revise], [
+        {"task_id": revise, "minutes": 25, "topic": "Nodes",
          "start_time": (soon - timedelta(hours=1)).isoformat(timespec="minutes")},
-        {"task_id": tasks["Revise graphs"]["id"], "minutes": 25, "topic": "Edges",
-         "start_time": soon.isoformat(timespec="minutes")},
-    ])
-    print("Session subject:", {s["subject_id"] for s in db.get_sessions(sid)})
-    db.complete_session(db.get_sessions(sid)[0]["id"])           # "Nodes" is studied
-
-    print("--- Topic mastery ---")
+        {"task_id": revise, "minutes": 25, "topic": "Edges",
+         "start_time": soon.isoformat(timespec="minutes")}])
+    db.complete_session(db.get_sessions(sid)[0]["id"])
     db.add_quiz_result(sid, "Edges", 4, 5, [], graphs)
     db.add_quiz_result(sid, "paths", 1, 5, [("Q", "a", "b")], graphs)
     db.add_quiz_result(sid, "Rice", 5, 5, [], cooking)
-    for row in performance_agent.mastery(sid, graphs):
-        print(row["topic"], "->", row["status"], row["percent"])
-    print("Cooking, task not done:", names(performance_agent.mastery(sid, cooking)))
-    db.complete_task(tasks["Boil rice"]["id"])
-    print("Cooking, task marked done:", names(performance_agent.mastery(sid, cooking)))
+    return SimpleNamespace(sid=sid, graphs=graphs, cooking=cooking, boil=boil, soon=soon)
 
-    print("--- Subject filter on analysis ---")
-    print("All subjects:", [t["topic"] for t in performance_agent.analyse(sid)["topics"]])
-    print("Graphs only:", [t["topic"] for t in performance_agent.analyse(sid, graphs)["topics"]])
-    print("Cooking only:", [t["topic"] for t in performance_agent.analyse(sid, cooking)["topics"]])
-    print("Mistakes of Cooking:", performance_agent.analyse(sid, cooking)["revise"])
 
-    print("--- Dashboard numbers ---")
-    info = performance_agent.subject_summary(sid, graphs)
-    print("Graphs:", info["mastered"], "of", info["total"], "mastered | quiz average:",
-          info["quiz_average"], "| quizzes:", info["quizzes"],
-          "| pending tasks:", info["pending_tasks"], "| next session:",
-          info["next_session"] == soon.isoformat(timespec="minutes"))
-    empty = performance_agent.subject_summary(sid, db.add_subject(sid, "Empty"))
-    print("Empty subject:", empty["total"], empty["quiz_average"], empty["next_session"])
+def test_tasks_and_sessions_know_their_subject(s):
+    assert {t["title"]: t["subject_id"] for t in db.get_tasks(s.sid)} == {
+        "Revise graphs": s.graphs, "Boil rice": s.cooking, "No subject task": None}
+    assert {x["subject_id"] for x in db.get_sessions(s.sid)} == {s.graphs}
 
-    print("--- Exam dates ---")
-    db.set_exam_date(graphs, "2031-05-01")
-    def exam_of(subject_id):
-        return next(s["exam_date"] for s in db.list_subjects(sid) if s["id"] == subject_id)
 
-    print("Set:", exam_of(graphs))
-    db.set_exam_date(graphs, None)
-    print("Cleared:", exam_of(graphs))
+def test_topic_mastery(s):
+    def mastery(subject):
+        return [(r["topic"], r["status"], r["percent"])
+                for r in performance_agent.mastery(s.sid, subject)]
 
-    print("--- Deleting a subject keeps your history ---")
-    db.delete_subject(graphs)
-    print("Task kept without subject:",
-          [t["subject_id"] for t in db.get_tasks(sid) if t["title"] == "Revise graphs"])
-    print("Quiz history kept:", sorted((q["topic"], q["subject_id"])
-                                       for q in db.get_quiz_history(sid)))
+    assert mastery(s.graphs) == [("Nodes", "Studied", None), ("Edges", "Mastered", 80),
+                                 ("Paths", "Quizzed", 20), ("Cycles", "Not started", None)]
+    assert mastery(s.cooking) == [("Rice", "Mastered", 100), ("Water", "Not started", None)]
+    db.complete_task(s.boil)
+    assert mastery(s.cooking) == [("Rice", "Mastered", 100), ("Water", "Studied", None)]
+
+
+def test_analysis_by_subject(s):
+    def topics(*subject):
+        return [t["topic"] for t in performance_agent.analyse(s.sid, *subject)["topics"]]
+
+    assert topics() == ["paths", "Edges", "Rice"]
+    assert topics(s.graphs) == ["paths", "Edges"]
+    assert topics(s.cooking) == ["Rice"]
+    assert performance_agent.analyse(s.sid, s.cooking)["revise"] == []
+
+
+def test_dashboard_numbers(s):
+    info = performance_agent.subject_summary(s.sid, s.graphs)
+    assert (info["mastered"], info["total"], info["quiz_average"], info["quizzes"],
+            info["pending_tasks"]) == (1, 4, 50, 2, 1)
+    assert info["next_session"] == s.soon.isoformat(timespec="minutes")
+    empty = performance_agent.subject_summary(s.sid, db.add_subject(s.sid, "Empty"))
+    assert (empty["total"], empty["quiz_average"], empty["next_session"]) == (0, None, None)
+
+
+def test_exam_date_can_be_set_and_cleared(s):
+    def exam():
+        return next(x["exam_date"] for x in db.list_subjects(s.sid) if x["id"] == s.graphs)
+
+    db.set_exam_date(s.graphs, "2031-05-01")
+    assert exam() == "2031-05-01"
+    db.set_exam_date(s.graphs, None)
+    assert exam() is None
+
+
+def test_deleting_a_subject_keeps_history(s):
+    db.delete_subject(s.graphs)
+    assert [t["subject_id"] for t in db.get_tasks(s.sid) if t["title"] == "Revise graphs"] == [None]
+    assert {q["topic"]: q["subject_id"] for q in db.get_quiz_history(s.sid)} == {
+        "Edges": None, "Rice": s.cooking, "paths": None}

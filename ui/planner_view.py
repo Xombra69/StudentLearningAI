@@ -4,6 +4,7 @@ import streamlit as st
 
 from agents import time_agent
 from database import db
+from utils import clock
 
 
 @st.fragment(run_every="60s")
@@ -20,7 +21,7 @@ def show_reminders(student_id):
     """, unsafe_allow_html=True)
     limit = db.get_student(student_id).get("daily_limit")
     messages = time_agent.reminders(
-        db.get_tasks(student_id), db.get_sessions(student_id), datetime.now(), limit)
+        db.get_tasks(student_id), db.get_sessions(student_id), clock.now(), limit)
     planner = st.session_state.get("nav_pages", {}).get("Planner")
     for message in messages:
         if planner is not None:
@@ -30,7 +31,7 @@ def show_reminders(student_id):
 
 
 def due_badge(deadline):
-    days = (date.fromisoformat(deadline) - date.today()).days
+    days = (date.fromisoformat(deadline) - clock.today()).days
     if days < 0:
         return f":red-badge[Overdue by {-days} day{'s' * (days != -1)}]"
     if days == 0:
@@ -74,7 +75,7 @@ def show_sessions(student_id):
         return
 
     st.subheader("Planned sessions")
-    now = datetime.now()
+    now = clock.now()
     missed_count = 0
     day = box = None
     for s in planned:
@@ -109,7 +110,7 @@ def show():
     student_id = st.session_state.student_id
 
     limit = db.get_student(student_id).get("daily_limit") or 120
-    studied = time_agent.minutes_today(db.get_sessions(student_id), datetime.now())
+    studied = time_agent.minutes_today(db.get_sessions(student_id), clock.now())
     st.progress(min(studied / limit, 1.0),
                 text=f"Today: {studied} of {limit} minutes studied")
     st.caption("Change your daily limit in your profile (top right).")
@@ -125,7 +126,7 @@ def show():
         subject_id = c2.selectbox(
             "Subject", [None, *subjects], key="task_subject",
             format_func=lambda i: "No subject" if i is None else subjects[i])
-        deadline = c3.date_input("Deadline", min_value=date.today())
+        deadline = c3.date_input("Deadline", min_value=clock.today())
         minutes = c4.number_input("Minutes needed", 10, 600, 60, step=10)
         if st.form_submit_button("Add task", icon=":material/add:", type="primary"):
             if title.strip():

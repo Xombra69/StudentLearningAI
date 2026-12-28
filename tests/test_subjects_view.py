@@ -1,15 +1,13 @@
 import json
-import tempfile
-from datetime import date, datetime, timedelta
-from pathlib import Path
+from datetime import timedelta
 
-from streamlit.testing.v1 import AppTest
+import pytest
 
 from database import db
 from rag import library
+from tests.helpers import click, named, on_page, values
 from ui import subjects_view
-
-library.files_of = lambda student_id, subject_id: [{"name": "a.txt"}] * (2 if subject_id == 1 else 0)
+from utils import clock
 
 
 def page():
@@ -17,31 +15,31 @@ def page():
     subjects_view.show()
 
 
-print("--- Exam badges ---")
-today = date.today()
-for days in (None, -3, 0, 5, 15, 40):
-    value = None if days is None else (today + timedelta(days=days)).isoformat()
-    print(days, "->", subjects_view.exam_badge(value))
+def day(days):
+    return clock.today() + timedelta(days=days)
 
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
 
-    app = AppTest.from_function(page, default_timeout=30)
-    app.session_state["student_id"] = sid
-    app.session_state["nav_pages"] = {}
-    app.run()
-    print("--- No subjects ---")
-    print("Errors:", len(app.exception), "|", [i.value for i in app.info])
+@pytest.mark.parametrize("days, badge", [
+    (None, ":gray-badge[No exam date]"), (-3, ":gray-badge[Exam passed]"),
+    (0, ":red-badge[Exam today]"), (5, ":red-badge[Exam in 5 days]"),
+    (15, ":orange-badge[Exam in 15 days]"), (40, ":green-badge[Exam in 40 days]")])
+def test_exam_badges(days, badge):
+    assert subjects_view.exam_badge(None if days is None else day(days).isoformat()) == badge
 
-    graphs = db.add_subject(sid, "Graphs")
-    cooking = db.add_subject(sid, "Cooking")
-    due = (today + timedelta(days=5)).isoformat()
-    db.add_task(sid, "Revise graphs", due, 100, graphs)
-    task = db.get_tasks(sid)[0]["id"]
+
+def test_page_without_subjects(open_page):
+    assert values(open_page(page).info) == [
+        "You have no subjects yet. Create one on the Library page."]
+
+
+@pytest.fixture
+def subjects(sid, monkeypatch):
+    graphs, cooking = db.add_subject(sid, "Graphs"), db.add_subject(sid, "Cooking")
+    monkeypatch.setattr(library, "files_of", lambda student_id, subject_id: (
+        [{"name": "a.txt"}] * (2 if subject_id == graphs else 0)))
+    task = db.add_task(sid, "Revise graphs", day(5).isoformat(), 100, graphs)
     db.set_task_topics(task, json.dumps(["Nodes", "Edges", "Paths"]))
-    soon = datetime.now() + timedelta(hours=3)
+    soon = clock.now() + timedelta(hours=3)
     db.replace_planned_for(sid, [task], [
         {"task_id": task, "minutes": 25, "topic": "Nodes",
          "start_time": (soon - timedelta(hours=1)).isoformat(timespec="minutes")},
@@ -49,32 +47,35 @@ with tempfile.TemporaryDirectory() as folder:
          "start_time": soon.isoformat(timespec="minutes")}])
     db.complete_session(db.get_sessions(sid)[0]["id"])
     db.add_quiz_result(sid, "Edges", 4, 5, [], graphs)
-    db.set_exam_date(graphs, (today + timedelta(days=10)).isoformat())
+    db.set_exam_date(graphs, day(10).isoformat())
+    return graphs, cooking
 
-    app.run()
-    print("--- Dashboard ---")
-    print("Errors:", len(app.exception))
-    print("Cards:", [s.value for s in app.subheader])
-    for number, card in enumerate(["Cooking", "Graphs"]):
-        print(card, "metrics:", [
-            (m.label, ("set" if m.value != "–" else "–") if m.label == "Next session" else m.value)
-            for m in app.metric][number * 4:number * 4 + 4])
-    print("Dropdowns:", [e.label for e in app.expander])
-    print("Progress:", [p.text for p in app.progress])
-    print("Badges:", sorted({b for m in app.markdown for b in
-                              ("Not started", "Studied", "Quizzed", "Mastered")
-                              if f"[{b}]" in m.value}))
 
-    print("--- Exam date ---")
-    box = next(d for d in app.date_input if d.key == f"exam-{cooking}")
-    box.set_value(today + timedelta(days=30))
-    next(b for b in app.button if b.key == f"save-{cooking}").click()
-    app.run()
-    print("Saved for Cooking:", [s["exam_date"] == (today + timedelta(days=30)).isoformat()
-                                 for s in db.list_subjects(sid) if s["name"] == "Cooking"])
-    print("Graphs date untouched:", [s["exam_date"] == (today + timedelta(days=10)).isoformat()
-                                     for s in db.list_subjects(sid) if s["name"] == "Graphs"])
-    next(b for b in app.button if b.key == f"clear-{cooking}").click()
-    app.run()
-    print("Cleared:", [(s["name"], s["exam_date"]) for s in db.list_subjects(sid)
-                       if s["name"] == "Cooking"], "| errors:", len(app.exception))
+def test_dashboard(open_page, subjects):
+    app = open_page(page)
+    assert values(app.subheader) == ["Cooking", "Graphs"]
+    metrics = [(m.label, m.value) for m in app.metric]
+    assert metrics[:4] == [("Files", "0"), ("Topics mastered", "0 / 0"),
+                           ("Quiz average", "–"), ("Next session", "–")]
+    assert metrics[4:7] == [("Files", "2"), ("Topics mastered", "1 / 3"),
+                            ("Quiz average", "80%")]
+    assert metrics[7][0] == "Next session" and metrics[7][1] != "–"
+    assert [e.label for e in app.expander] == [
+        "Plan this subject", "Exam date", "Topic mastery (3)", "Plan this subject", "Exam date"]
+    assert [p.text for p in app.progress] == ["33% of your study plan mastered"]
+    assert [b for b in ("Not started", "Studied", "Quizzed", "Mastered")
+            if on_page(app, f"[{b}]")] == ["Not started", "Studied", "Mastered"]
+
+
+def test_exam_date_is_saved_for_one_subject(sid, open_page, subjects):
+    graphs, cooking = subjects
+
+    def exams():
+        return {s["id"]: s["exam_date"] for s in db.list_subjects(sid)}
+
+    app = open_page(page)
+    named(app, "date_input", f"exam-{cooking}").set_value(day(30))
+    click(app, named(app, "button", f"save-{cooking}"))
+    assert exams() == {graphs: day(10).isoformat(), cooking: day(30).isoformat()}
+    click(app, named(app, "button", f"clear-{cooking}"))
+    assert exams() == {graphs: day(10).isoformat(), cooking: None}

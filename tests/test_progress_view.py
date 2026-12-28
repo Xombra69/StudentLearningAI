@@ -1,14 +1,9 @@
-import tempfile
-from datetime import datetime, timedelta
-from pathlib import Path
-
-from streamlit.testing.v1 import AppTest
+from datetime import timedelta
 
 from database import db
 from rag import retriever
-
-retriever.search = lambda student_id, question, top_k=3, subject_id=None: [
-    {"source": "notes.docx", "score": 0.9}]
+from tests.helpers import on_page
+from utils import clock
 
 
 def page():
@@ -16,45 +11,35 @@ def page():
     progress_view.show()
 
 
-now = datetime.now()
+def test_progress_page(sid, open_page, monkeypatch):
+    monkeypatch.setattr(retriever, "search",
+                        lambda student_id, question, top_k=3, subject_id=None: [
+                            {"source": "notes.docx", "score": 0.9}])
+    now = clock.now()
 
+    def when(minutes):
+        return (now + timedelta(minutes=minutes)).isoformat(timespec="minutes")
 
-def when(minutes):
-    return (now + timedelta(minutes=minutes)).isoformat(timespec="minutes")
+    def due(days):
+        return (now.date() + timedelta(days=days)).isoformat()
 
-
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
     db.add_quiz_result(sid, "Social Web", 2, 5, [("Q1", "a", "b")])
     db.add_quiz_result(sid, "Social Web", 3, 5, [("Q2", "a", "b")])
     db.add_quiz_result(sid, "RDF", 5, 5)
-
-    due = lambda days: (now.date() + timedelta(days=days)).isoformat()
-    db.add_task(sid, "Revise RDF", due(3), 50)
-    db.add_task(sid, "Finish lab", due(1), 75)
-    rdf, lab = [t["id"] for t in db.get_tasks(sid)]
-    db.replace_planned(sid, [
-        {"task_id": rdf, "minutes": 25, "start_time": when(-300)},
-        {"task_id": rdf, "minutes": 25, "start_time": when(-200)},
-        {"task_id": lab, "minutes": 25, "start_time": when(-100)},
-        {"task_id": lab, "minutes": 25, "start_time": when(120)},
-        {"task_id": lab, "minutes": 25, "start_time": when(240)},
-    ])
+    rdf = db.add_task(sid, "Revise RDF", due(3), 50)
+    lab = db.add_task(sid, "Finish lab", due(1), 75)
+    db.replace_planned(sid, [{"task_id": task, "minutes": 25, "start_time": when(m)}
+                             for task, m in ((rdf, -300), (rdf, -200), (lab, -100),
+                                             (lab, 120), (lab, 240))])
     for session in db.get_sessions(sid)[:2]:
         db.complete_session(session["id"])
 
-    app = AppTest.from_function(page, default_timeout=30)
-    app.session_state["student_id"] = sid
-    app.run()
-
-    print("Errors:", len(app.exception))
-    for error in app.exception:
-        print(error.value)
-    print("Progress bars:")
-    for bar in app.progress:
-        print(" -", bar.value, "|", getattr(bar, "text", ""))
-    print("Dropdowns:", [e.label for e in app.expander])
-    print("Badges seen:", sorted({b for m in app.markdown for b in
-                                  ("Done", "Planned", "Missed") if f"-badge[{b}]" in m.value}))
+    app = open_page(page)
+    assert [(b.value, b.text) for b in app.progress] == [
+        (50, "50% · 5 of 10 correct"), (100, "100% · 5 of 5 correct"),
+        (0, "0 of 75 min studied · 0 of 3 sessions done"),
+        (100, "50 of 50 min studied · 2 of 2 sessions done")]
+    assert [e.label for e in app.expander] == [
+        "Quiz scores (2)", "Quiz scores (1)", "Sessions (3)", "Sessions (2)"]
+    for badge in ("Done", "Planned", "Missed"):
+        assert on_page(app, f"-badge[{badge}]")

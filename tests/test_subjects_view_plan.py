@@ -1,15 +1,10 @@
-import tempfile
-from datetime import date, timedelta
-from pathlib import Path
-
-from streamlit.testing.v1 import AppTest
+from datetime import timedelta
 
 from agents import subject_planner
 from database import db
 from rag import library
-
-subject_planner.syllabus_for = lambda student_id, subject, count: ["Nodes", "Edges", "Paths"][:count]
-library.files_of = lambda student_id, subject_id: [] if subject_id == 2 else [{"name": "a.txt"}]
+from tests.helpers import click, named, values
+from utils import clock
 
 
 def page():
@@ -17,57 +12,40 @@ def page():
     subjects_view.show()
 
 
-def named(app, kind, key):
-    return next(w for w in getattr(app, kind) if w.key == key)
-
-
-today = date.today()
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
+def test_planning_a_subject_from_its_card(sid, open_page, monkeypatch):
     graphs, empty = db.add_subject(sid, "Graphs"), db.add_subject(sid, "Library")
-    # subjects are listed alphabetically: Graphs is first
+    monkeypatch.setattr(subject_planner, "syllabus_for",
+                        lambda student_id, subject, count: ["Nodes", "Edges", "Paths"][:count])
+    monkeypatch.setattr(library, "files_of", lambda student_id, subject_id: (
+        [] if subject_id == empty else [{"name": "a.txt"}]))
+    exam = clock.today() + timedelta(days=30)
 
-    app = AppTest.from_function(page, default_timeout=30)
-    app.session_state["student_id"] = sid
-    app.session_state["nav_pages"] = {}
-    app.run()
-    print("Errors on open:", len(app.exception))
-    print("Dropdowns:", [e.label for e in app.expander][:3])
-    print("Subject without files:", [i.value for i in app.info])
+    def press(name):
+        click(app, named(app, "button", f"plan-{name}-{graphs}"))
 
-    named(app, "button", f"plan-suggest-{graphs}").click()
-    app.run()
-    print("Suggested topics:", named(app, "text_area", f"plan-topics-{graphs}").value.split("\n"))
+    app = open_page(page)
+    assert values(app.info) == [
+        "Add study material to this subject on the Library page first."]
+    press("suggest")
+    assert named(app, "text_area", f"plan-topics-{graphs}").value == "Nodes\nEdges\nPaths"
 
-    print("--- Mistakes are explained ---")
-    named(app, "button", f"plan-create-{graphs}").click()
-    app.run()
-    print("Without an exam date:", [e.value for e in app.error])
-    named(app, "date_input", f"plan-exam-{graphs}").set_value(today + timedelta(days=1))
-    named(app, "button", f"plan-create-{graphs}").click()
-    app.run()
-    print("Exam too soon:", [e.value for e in app.error])
-
-    print("--- Creating the plan ---")
-    named(app, "date_input", f"plan-exam-{graphs}").set_value(today + timedelta(days=30))
+    press("create")
+    assert values(app.error) == ["Choose your exam date first."]
+    named(app, "date_input", f"plan-exam-{graphs}").set_value(exam)
     named(app, "text_area", f"plan-topics-{graphs}").set_value("Nodes\nEdges\n\n  ")
-    named(app, "button", f"plan-create-{graphs}").click()
-    app.run()
-    print("Errors:", len(app.exception))
-    print("Message:", [s.value for s in app.success])
-    print("Tasks made:", sorted(t["title"] for t in db.get_all_tasks(sid)))
-    print("Exam saved:", db.list_subjects(sid)[0]["exam_date"] == (today + timedelta(days=30)).isoformat())
-    print("Sessions planned:", len(db.get_sessions(sid)) > 0)
-    print("Topics wait for the next suggestion:", f"plan-topics-{graphs}" not in app.session_state)
-    print("Topic mastery now lists:", [e.label for e in app.expander if "Topic mastery" in e.label])
+    press("create")
+    assert values(app.success) == [
+        "Plan created: 3 tasks and 6 sessions. See them on the Planner page."]
+    assert sorted(t["title"] for t in db.get_all_tasks(sid)) == [
+        "Graphs: Edges", "Graphs: Nodes", "Graphs: revision"]
+    assert db.list_subjects(sid)[0]["exam_date"] == exam.isoformat()
+    assert len(db.get_sessions(sid)) == 6
+    assert f"plan-topics-{graphs}" not in app.session_state
+    assert "Topic mastery (2)" in [e.label for e in app.expander]
 
-    print("--- Planning again replaces the plan ---")
-    named(app, "button", f"plan-suggest-{graphs}").click()
-    app.run()
-    named(app, "button", f"plan-create-{graphs}").click()
-    app.run()
-    print("Message:", [s.value for s in app.success],
-          [i.value for i in app.info if i.value.startswith("Replaced")])
-    print("Tasks after replanning:", len(db.get_all_tasks(sid)), "| errors:", len(app.exception))
+    press("suggest")
+    press("create")
+    assert values(app.success) == [
+        "Plan created: 4 tasks and 8 sessions. See them on the Planner page."]
+    assert "Replaced 3 tasks from your earlier plan." in values(app.info)
+    assert len(db.get_all_tasks(sid)) == 4

@@ -1,24 +1,25 @@
-import tempfile
-from pathlib import Path
+import pytest
 
 from database import db
 
-# Use a temporary database so test data never enters the real one
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
 
-    student_id = db.add_student("Test Student", "BSc CS (AI & ML)")
-    print("Student:", db.get_student(student_id)["name"])
+def test_quiz_results_add_up(sid):
+    assert db.get_student(sid)["name"] == "Test"
+    db.add_quiz_result(sid, "Python", 3, 5, [("What is len([1, 2])?", "1", "2")])
+    db.add_quiz_result(sid, "Python", 4, 5)
+    result = db.get_topic_performance(sid)[0]
+    assert (result["attempts"], result["correct"], result["total"]) == (2, 7, 10)
+    assert [m["correct_answer"] for m in db.get_mistakes(sid)] == ["2"]
 
-    db.add_quiz_result(student_id, "Python", 3, 5,
-                       [("What is len([1, 2])?", "1", "2")])
-    db.add_quiz_result(student_id, "Python", 4, 5)
 
-    result = db.get_topic_performance(student_id)[0]
-    print("Attempts:", result["attempts"])
-    print("Score:", result["correct"], "/", result["total"])
-
-db.DB_PATH = Path("data") / "student_learning.db"
-db.init_db()
-print("Real database created")
+def test_transaction_saves_everything_or_nothing(sid):
+    with pytest.raises(RuntimeError):
+        with db.transaction():
+            db.add_subject(sid, "Lost")
+            assert [s["name"] for s in db.list_subjects(sid)] == ["Lost"]
+            raise RuntimeError
+    assert db.list_subjects(sid) == []
+    with db.transaction():
+        db.add_subject(sid, "Kept")
+    db.add_subject(sid, "Later")
+    assert [s["name"] for s in db.list_subjects(sid)] == ["Kept", "Later"]

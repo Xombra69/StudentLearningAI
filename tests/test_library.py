@@ -1,114 +1,114 @@
-import tempfile
-import re
-import zlib
-from pathlib import Path
-
-import numpy as np
+import pytest
 
 from database import db
 from rag import ingest, library, retriever
 
 
-class FakeModel:
-    """Tiny stand-in for the embedding model so this test needs no download."""
-
-    def vector(self, text):
-        v = np.zeros(64)
-        for word in re.findall(r"[a-z0-9]+", text.lower()):
-            v[zlib.crc32(word.encode()) % 64] += 1
-        return v
-
-    def embed(self, texts):
-        return [self.vector(t) for t in texts]
-
-    def query_embed(self, question):
-        return [self.vector(question)]
+def names(student_id, subject_id=None):
+    return [f["name"] for f in library.list_files(student_id, subject_id)]
 
 
 def sources(found):
     return sorted({p["source"] for p in found})
 
 
-with tempfile.TemporaryDirectory() as folder:
-    root = Path(folder)
-    ingest.LIBRARY_DIR = root / "libraries"
-    ingest.LEGACY_DIR = root / "knowledge_base"
-    ingest.LEGACY_INDEX = root / "index.npz"
-    retriever.INDEX_DIR = root / "indexes"
-    retriever.get_model = FakeModel
-    db.DB_PATH = root / "test.db"
-    db.init_db()
+@pytest.fixture
+def shelves(sid):
+    """Two subjects with one file each, and a second student with one file."""
+    class S:
+        one, two = sid, db.add_student("Two", "BSc")
+        graphs, cooking = db.add_subject(sid, "Graphs"), db.add_subject(sid, "Cooking")
+    S.other = db.add_subject(S.two, "Graphs")
+    assert library.add_file(S.one, S.graphs, "graphs.txt",
+                            b"A graph has nodes and edges. Nodes are joined by edges.") == (
+        True, "Added graphs.txt")
+    assert library.add_file(S.one, S.cooking, "cooking.txt",
+                            b"Boil rice in water. Rice needs water and heat.")[0]
+    assert library.add_file(S.two, S.other, "other.txt",
+                            b"Social networks link people. People are nodes.")[0]
+    return S
 
-    one, two = db.add_student("One", "BSc"), db.add_student("Two", "BSc")
-    graphs = db.add_subject(one, "Graphs")
-    cooking = db.add_subject(one, "Cooking")
-    other = db.add_subject(two, "Graphs")
 
-    print("--- Separate libraries ---")
-    print(library.add_file(one, graphs, "graphs.txt",
-                           b"A graph has nodes and edges. Nodes are joined by edges."))
-    print(library.add_file(one, cooking, "cooking.txt",
-                           b"Boil rice in water. Rice needs water and heat."))
-    print(library.add_file(two, other, "other.txt",
-                           b"Social networks link people. People are nodes."))
-    print("Profile 1 files:", [f["name"] for f in library.list_files(one)])
-    print("Profile 2 files:", [f["name"] for f in library.list_files(two)])
-    print("Profile 1 sees:", sources(retriever.search(one, "water rice", top_k=10)))
-    print("Profile 2 sees:", sources(retriever.search(two, "water rice", top_k=10)))
+def test_students_have_separate_libraries(shelves):
+    s = shelves
+    assert names(s.one) == ["cooking.txt", "graphs.txt"]
+    assert names(s.two) == ["other.txt"]
+    assert sources(retriever.search(s.one, "water rice", top_k=10)) == [
+        "cooking.txt", "graphs.txt"]
+    assert sources(retriever.search(s.two, "water rice", top_k=10)) == ["other.txt"]
 
-    print("--- Subjects filter the search ---")
-    print("All subjects, 'water':", retriever.search(one, "water", 1)[0]["source"])
-    print("Only Graphs, 'water':", sources(retriever.search(one, "water", 5, graphs)))
-    print("Empty subject:", retriever.search(one, "water", 5, db.add_subject(one, "Empty")))
 
-    print("--- Adding files is checked ---")
-    print(library.add_file(one, graphs, "graphs.txt", b"again"))
-    print(library.add_file(one, graphs, "empty.txt", b"   "))
-    print(library.add_file(one, graphs, "picture.png", b"x"))
-    print("Files after bad adds:", [f["name"] for f in library.list_files(one, graphs)])
+def test_search_can_be_limited_to_a_subject(shelves):
+    s = shelves
+    assert retriever.search(s.one, "water", 1)[0]["source"] == "cooking.txt"
+    assert sources(retriever.search(s.one, "water", 5, s.graphs)) == ["graphs.txt"]
+    assert retriever.search(s.one, "water", 5, db.add_subject(s.one, "Empty")) == []
 
-    print("--- Moving a file between subjects ---")
-    print(library.move_file(one, cooking, graphs, "cooking.txt"))
-    print("Now in Graphs:", [f["name"] for f in library.list_files(one, graphs)])
-    print("Search in Graphs finds it:", sources(retriever.search(one, "rice", 5, graphs)))
-    library.add_file(one, graphs, "same.txt", b"A file in Graphs.")
-    library.add_file(one, cooking, "same.txt", b"A file in Cooking.")
-    print("Same name in both:", library.move_file(one, graphs, cooking, "same.txt"))
-    print("Nothing was lost:", [f["name"] for f in library.list_files(one, cooking)])
-    library.move_file(one, graphs, cooking, "cooking.txt")
 
-    print("--- Removing ---")
-    library.remove_file(one, cooking, "same.txt")
-    print("After removing same.txt from Cooking:",
-          [f["name"] for f in library.list_files(one, cooking)],
-          "| still in Graphs:", [f["name"] for f in library.list_files(one, graphs)])
-    library.delete_subject(one, graphs)
-    print("After deleting Graphs:", [s["name"] for s in db.list_subjects(one)],
-          "| searchable:", sources(retriever.search(one, "rice", 5)))
-    print("Profile 2 unaffected:", sources(retriever.search(two, "people", 5)))
+@pytest.mark.parametrize("name, data, message", [
+    ("graphs.txt", b"again", "graphs.txt is already in this subject"),
+    ("empty.txt", b"   ", "Could not add empty.txt: no readable text (is it a scanned PDF?)"),
+    ("picture.png", b"x", "picture.png: use a PDF, Word, text or Markdown file"),
+])
+def test_bad_files_are_refused(shelves, name, data, message):
+    assert library.add_file(shelves.one, shelves.graphs, name, data) == (False, message)
+    assert names(shelves.one, shelves.graphs) == ["graphs.txt"]
 
-    print("--- An empty library has no index ---")
-    three = db.add_student("Three", "BSc")
-    solo = db.add_subject(three, "Solo")
-    library.add_file(three, solo, "only.txt", b"Just one small file.")
-    print("Index exists:", retriever.index_path(three).exists())
-    library.remove_file(three, solo, "only.txt")
-    print("After removing it:", retriever.search(three, "file", 3),
-          "| index exists:", retriever.index_path(three).exists())
 
-    print("--- Moving the old shared library ---")
+def test_moving_a_file(shelves):
+    s = shelves
+    assert library.move_file(s.one, s.cooking, s.graphs, "cooking.txt") == (
+        True, "Moved cooking.txt")
+    assert names(s.one, s.graphs) == ["cooking.txt", "graphs.txt"]
+    assert "cooking.txt" in sources(retriever.search(s.one, "rice", 5, s.graphs))
+
+
+def test_moving_never_overwrites(shelves):
+    s = shelves
+    library.add_file(s.one, s.graphs, "same.txt", b"A file in Graphs.")
+    library.add_file(s.one, s.cooking, "same.txt", b"A file in Cooking.")
+    assert library.move_file(s.one, s.graphs, s.cooking, "same.txt") == (
+        False, "same.txt is already in that subject")
+    for subject, text in ((s.graphs, "A file in Graphs."), (s.cooking, "A file in Cooking.")):
+        assert (ingest.subject_dir(s.one, subject) / "same.txt").read_text() == text
+
+
+def test_removing_files_and_subjects(shelves):
+    s = shelves
+    library.add_file(s.one, s.graphs, "same.txt", b"A file in Graphs.")
+    library.add_file(s.one, s.cooking, "same.txt", b"A file in Cooking.")
+    library.remove_file(s.one, s.cooking, "same.txt")
+    assert names(s.one, s.cooking) == ["cooking.txt"]
+    assert names(s.one, s.graphs) == ["graphs.txt", "same.txt"]
+    library.delete_subject(s.one, s.graphs)
+    assert [x["name"] for x in db.list_subjects(s.one)] == ["Cooking"]
+    assert sources(retriever.search(s.one, "rice", 5)) == ["cooking.txt"]
+    assert sources(retriever.search(s.two, "people", 5)) == ["other.txt"]
+
+
+def test_empty_library_has_no_index(sid):
+    solo = db.add_subject(sid, "Solo")
+    library.add_file(sid, solo, "only.txt", b"Just one small file.")
+    assert retriever.index_path(sid).exists()
+    library.remove_file(sid, solo, "only.txt")
+    assert retriever.search(sid, "file", 3) == []
+    assert not retriever.index_path(sid).exists()
+
+
+def test_old_shared_library_moves_to_the_first_profile(shelves, monkeypatch):
+    s = shelves
     ingest.LEGACY_DIR.mkdir()
     (ingest.LEGACY_DIR / "old.txt").write_text("Old shared notes about rdf triples.")
     ingest.LEGACY_INDEX.write_text("old index")
     library.migrate_legacy()
-    print("Owner is first profile:", [(f["name"]) for f in library.list_files(one)])
-    print("Subject created:", [s["name"] for s in db.list_subjects(one) if s["name"] == "General"])
-    print("Old folder empty:", list(ingest.LEGACY_DIR.iterdir()),
-          "| old index removed:", not ingest.LEGACY_INDEX.exists())
-    print("Searchable:", sources(retriever.search(one, "rdf triples", 3)))
+    assert "old.txt" in names(s.one)
+    assert "General" in [x["name"] for x in db.list_subjects(s.one)]
+    assert list(ingest.LEGACY_DIR.iterdir()) == []
+    assert not ingest.LEGACY_INDEX.exists()
+    assert "old.txt" in sources(retriever.search(s.one, "rdf triples", 3))
+    assert names(s.two) == ["other.txt"]
+
     builds = []
-    real_build = retriever.build_index
-    retriever.build_index = lambda sid: builds.append(sid) or real_build(sid)
+    monkeypatch.setattr(retriever, "build_index", builds.append)
     library.migrate_legacy()
-    print("Second run rebuilds the index:", bool(builds))
-    print("Profile 2 library unchanged:", [f["name"] for f in library.list_files(two)])
+    assert builds == []                 # nothing left to move

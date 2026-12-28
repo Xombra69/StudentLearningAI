@@ -1,27 +1,6 @@
-import re
-import tempfile
-import zlib
-from pathlib import Path
-
-import numpy as np
-from streamlit.testing.v1 import AppTest
-
 from database import db
-from rag import ingest, library, retriever
-
-
-class FakeModel:
-    def vector(self, text):
-        v = np.zeros(64)
-        for word in re.findall(r"[a-z0-9]+", text.lower()):
-            v[zlib.crc32(word.encode()) % 64] += 1
-        return v
-
-    def embed(self, texts):
-        return [self.vector(t) for t in texts]
-
-    def query_embed(self, question):
-        return [self.vector(question)]
+from rag import library, retriever
+from tests.helpers import button, click, labelled, values
 
 
 def page():
@@ -29,79 +8,48 @@ def page():
     library_view.show()
 
 
-def cooking_id(sid):
-    return next(s["id"] for s in db.list_subjects(sid) if s["name"] == "Cooking")
+def test_managing_the_library(sid, open_page):
+    def subjects():
+        return {s["name"]: s["id"] for s in db.list_subjects(sid)}
 
+    def files():
+        return [(f["subject_id"], f["name"]) for f in library.list_files(sid)]
 
-def button(app, label):
-    return next(b for b in app.button if b.label == label)
+    def create(name):
+        labelled(app, "text_input", "Subject name").set_value(name)
+        click(app, button(app, "Create subject"))
 
+    def paste(text):
+        app.text_input[1].set_value("Basics")       # the Title box in the Paste tab
+        app.text_area[0].set_value(text)
+        click(app, button(app, "Save notes"))
 
-def field(app, label):
-    return next(t for t in app.text_input if t.label == label)
+    app = open_page(page)
+    assert values(app.subheader) == ["Create your first subject"]
+    create("Graphs")
+    assert list(subjects()) == ["Graphs"]
+    assert values(app.subheader) == ["Your subjects"]
 
+    paste("A graph has nodes and edges.")
+    assert files() == [(subjects()["Graphs"], "Basics.txt")]
+    paste("Again")
+    assert values(app.error) == ["Basics.txt is already in this subject"]
+    create("Graphs")
+    assert values(app.error)[-1] == "You already have a subject called Graphs."
 
-with tempfile.TemporaryDirectory() as folder:
-    root = Path(folder)
-    ingest.LIBRARY_DIR = root / "libraries"
-    retriever.INDEX_DIR = root / "indexes"
-    retriever.get_model = FakeModel
-    db.DB_PATH = root / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
+    create("Cooking")
+    assert list(subjects()) == ["Cooking", "Graphs"]
+    click(app, button(app, "Move"))
+    cooking = subjects()["Cooking"]
+    assert files() == [(cooking, "Basics.txt")]
+    assert app.selectbox[0].value == cooking        # new subject is selected for adding
+    assert [e.label for e in app.expander] == ["📚 Cooking · 1 file", "📚 Graphs · 0 files"]
 
-    app = AppTest.from_function(page, default_timeout=30)
-    app.session_state["student_id"] = sid
-    app.run()
-    print("Errors on open:", len(app.exception))
-    print("First screen asks for a subject:", [s.value for s in app.subheader])
-
-    field(app, "Subject name").set_value("Graphs")
-    button(app, "Create subject").click()
-    app.run()
-    print("Subject created:", [s["name"] for s in db.list_subjects(sid)])
-    print("Now showing:", [s.value for s in app.subheader])
-
-    app.text_input[1].set_value("Basics")      # the Title box in the Paste tab
-    app.text_area[0].set_value("A graph has nodes and edges.")
-    button(app, "Save notes").click()
-    app.run()
-    print("Errors after saving notes:", len(app.exception))
-    print("Files in Graphs:", [f["name"] for f in library.list_files(sid)])
-
-    print("Duplicate name:", end=" ")
-    app.text_input[1].set_value("Basics")
-    app.text_area[0].set_value("Again")
-    button(app, "Save notes").click()
-    app.run()
-    print([e.value for e in app.error])
-
-    field(app, "Subject name").set_value("Graphs")
-    button(app, "Create subject").click()
-    app.run()
-    print("Duplicate subject refused:", [e.value for e in app.error][-1])
-
-    field(app, "Subject name").set_value("Cooking")
-    button(app, "Create subject").click()
-    app.run()
-    print("Two subjects:", [s["name"] for s in db.list_subjects(sid)])
-    button(app, "Move").click()
-    app.run()
-    print("Moved to Cooking:", [(f["subject_id"] == cooking_id(sid), f["name"])
-                                for f in library.list_files(sid)], "| errors:", len(app.exception))
-
-    print("New subject is selected for adding:", app.selectbox[0].value == cooking_id(sid))
-    print("Dropdown:", [e.label for e in app.expander])
-    next(b for b in app.button if b.label == "Remove").click()
-    app.run()
-    print("After Remove:", [f["name"] for f in library.list_files(sid)],
-          "| search finds:", retriever.search(sid, "graph", 3))
-
-    next(t for t in app.text_input if t.label == "Name").set_value("Graph Theory")
-    button(app, "Rename").click()
-    app.run()
-    print("Renamed:", [s["name"] for s in db.list_subjects(sid)])
-
-    button(app, "Delete subject").click()
-    app.run()
-    print("Deleted:", db.list_subjects(sid), "| errors:", len(app.exception))
+    click(app, button(app, "Remove"))
+    assert files() == []
+    assert retriever.search(sid, "graph", 3) == []
+    labelled(app, "text_input", "Name").set_value("Graph Theory")
+    click(app, button(app, "Rename"))
+    assert list(subjects()) == ["Graph Theory", "Graphs"]
+    click(app, button(app, "Delete subject"))
+    assert list(subjects()) == ["Graphs"]

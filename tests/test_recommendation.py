@@ -1,29 +1,23 @@
-import tempfile
-from pathlib import Path
-
 from agents import performance_agent, recommendation_agent
 from database import db
 
 
-def show(student_id):
+def action(student_id):
     analysis = performance_agent.analyse(student_id)
-    advice = recommendation_agent.recommend(
-        student_id, analysis, find_source=lambda topic: "notes")
-    print(advice["action"])
+    return recommendation_agent.recommend(
+        student_id, analysis, find_source=lambda topic: "notes")["action"]
 
 
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
-    show(sid)
+def test_advice_follows_results(sid):
+    assert action(sid) == "Practice"
     db.add_quiz_result(sid, "Python", 1, 5, [("Q1", "a", "b")])
-    show(sid)
+    assert action(sid) == "Explanation"
     db.add_quiz_result(sid, "Python", 2, 5, [("Q2", "a", "b")])
-    show(sid)
+    assert action(sid) == "Revision"
     db.add_quiz_result(sid, "Python", 5, 5)
-    show(sid)
+    assert action(sid) == "Practice"
 
-    other = db.add_student("Strong", "BSc")
-    db.add_quiz_result(other, "DBMS", 5, 5)
-    show(other)
+
+def test_strong_student_moves_on(sid):
+    db.add_quiz_result(sid, "DBMS", 5, 5)
+    assert action(sid) == "Progression"

@@ -1,8 +1,9 @@
-from datetime import date, datetime
+from datetime import date
 
 from agents import (performance_agent, quiz_agent, recommendation_agent,
                     retrieval_agent, time_agent)
 from database import db
+from utils import clock
 
 DEFAULT_LIMIT = 120
 
@@ -29,7 +30,7 @@ def pick_subject(student_id, today):
 
 
 def plan(student_id, minutes_free, now=None, find_source=None):
-    now = now or datetime.now()
+    now = now or clock.now()
     focus = pick_subject(student_id, now.date())
     subject = focus[1] if focus else None
     subject_id = subject["id"] if subject else None

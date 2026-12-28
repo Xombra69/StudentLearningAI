@@ -1,10 +1,11 @@
 import json
 import math
-from datetime import date, datetime, timedelta
+from datetime import timedelta
 
 from agents import time_agent
 from database import db
 from rag import retriever
+from utils import clock
 from utils.llm_client import ask_llm
 
 SESSION = time_agent.SESSION
@@ -71,28 +72,31 @@ def plan_specs(subject_name, topics, exam, today, minutes_per_topic, daily_limit
 
 def create_plan(student_id, subject, topics, exam, minutes_per_topic, start_time,
                 daily_limit, now=None):
-    """Replace the subject's old plan, create tasks and build their sessions."""
-    now = now or datetime.now()
+    """Replace the subject's old plan, create tasks and build their sessions.
+
+    If anything goes wrong, the old plan and exam date stay as they were."""
+    now = now or clock.now()
     topics = [t.strip() for t in topics if t.strip()]
     if not topics:
         raise ValueError("Add at least one topic.")
-    removed = db.delete_plan_tasks(student_id, subject["id"])
+    with db.transaction():
+        removed = db.delete_plan_tasks(student_id, subject["id"])
 
-    # Topics already in progress from an earlier plan are not planned twice
-    in_progress = {t.casefold() for task in db.get_all_tasks(student_id)
-                   if task["subject_id"] == subject["id"] and task["source"] == "plan"
-                   for t in json.loads(task["topics"] or "[]")}
-    fresh = [t for t in topics if t.casefold() not in in_progress]
-    if not fresh:
-        raise ValueError("All of these topics are already in progress.")
+        # Topics already in progress from an earlier plan are not planned twice
+        in_progress = {t.casefold() for task in db.get_all_tasks(student_id)
+                       if task["subject_id"] == subject["id"] and task["source"] == "plan"
+                       for t in json.loads(task["topics"] or "[]")}
+        fresh = [t for t in topics if t.casefold() not in in_progress]
+        if not fresh:
+            raise ValueError("All of these topics are already in progress.")
 
-    specs, stats = plan_specs(subject["name"], fresh, exam, now.date(),
-                              minutes_per_topic, daily_limit)
-    db.set_exam_date(subject["id"], exam.isoformat())
-    ids = {db.add_task(student_id, s["title"], s["deadline"], s["minutes"],
-                       subject["id"], s["source"], json.dumps(s["topics"]),
-                       s["start_date"]) for s in specs}
-    unscheduled = time_agent.replan(student_id, start_time, daily_limit, now, ids)
-    sessions = sum(1 for s in db.get_sessions(student_id) if s["task_id"] in ids)
-    return {"tasks": len(ids), "sessions": sessions, "unscheduled": unscheduled,
-            "removed": removed, "skipped": len(topics) - len(fresh), **stats}
+        specs, stats = plan_specs(subject["name"], fresh, exam, now.date(),
+                                  minutes_per_topic, daily_limit)
+        db.set_exam_date(subject["id"], exam.isoformat())
+        ids = {db.add_task(student_id, s["title"], s["deadline"], s["minutes"],
+                           subject["id"], s["source"], json.dumps(s["topics"]),
+                           s["start_date"]) for s in specs}
+        unscheduled = time_agent.replan(student_id, start_time, daily_limit, now, ids)
+        sessions = sum(1 for s in db.get_sessions(student_id) if s["task_id"] in ids)
+        return {"tasks": len(ids), "sessions": sessions, "unscheduled": unscheduled,
+                "removed": removed, "skipped": len(topics) - len(fresh), **stats}

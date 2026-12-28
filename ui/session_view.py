@@ -7,11 +7,12 @@ from agents import notes_agent, quiz_agent
 from database import db
 from rag import library
 from ui import notes_view, quiz_view
+from utils import clock
 
 
 def upcoming(student_id):
     """Planned sessions that have not ended yet, soonest first."""
-    now = datetime.now()
+    now = clock.now()
     return [s for s in db.get_sessions(student_id)
             if s["status"] == "planned"
             and datetime.fromisoformat(s["start_time"]) + timedelta(minutes=s["minutes"]) >= now]

@@ -1,15 +1,38 @@
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from config import DB_PATH
+from utils import clock
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 
+# The connection of the transaction() in progress, if there is one
+_open = ContextVar("open_connection", default=None)
+
+
+@contextmanager
+def transaction():
+    """Make every database call inside the block succeed together or not at all."""
+    with get_connection() as conn:
+        token = _open.set(conn)
+        try:
+            yield
+        finally:
+            _open.reset(token)
+
+
 @contextmanager
 def get_connection():
-    """Open the database, save changes if successful, then close it."""
+    """Open the database, save changes if successful, then close it.
+
+    Inside transaction() the shared connection is used, which saves at the end."""
+    shared = _open.get()
+    if shared is not None:
+        yield shared
+        return
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -185,10 +208,12 @@ def replace_planned(student_id, sessions):
             [(student_id, s["task_id"], s["start_time"], s["minutes"]) for s in sessions])
 
 
-def complete_session(session_id):
+def complete_session(session_id, now=None):
+    """Mark a session done and remember when it was finished."""
+    finished = (now or clock.now()).isoformat(timespec="minutes")
     with get_connection() as conn:
-        conn.execute("UPDATE study_schedules SET status = 'done' WHERE id = ?",
-                     (session_id,))
+        conn.execute("UPDATE study_schedules SET status = 'done', completed_at = ? "
+                     "WHERE id = ? AND status != 'done'", (finished, session_id))
         conn.execute(
             "UPDATE tasks SET status = 'done' WHERE id = "
             "(SELECT task_id FROM study_schedules WHERE id = ?) AND minutes <= "
@@ -220,6 +245,7 @@ def migrate():
     """Add columns introduced after the first version."""
     add_topic_columns()
     add_subject_columns()
+    add_completed_column()
     with get_connection() as conn:
         columns = [r["name"] for r in conn.execute("PRAGMA table_info(students)")]
         if "daily_limit" not in columns:
@@ -284,6 +310,14 @@ def add_topic_columns():
             existing = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
             if column not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+
+
+def add_completed_column():
+    """When a session was finished. Empty for sessions finished before this existed."""
+    with get_connection() as conn:
+        existing = [r["name"] for r in conn.execute("PRAGMA table_info(study_schedules)")]
+        if "completed_at" not in existing:
+            conn.execute("ALTER TABLE study_schedules ADD COLUMN completed_at TEXT")
 
 
 def set_task_topics(task_id, topics_json):

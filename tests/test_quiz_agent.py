@@ -1,64 +1,59 @@
 import json
-import re
-import tempfile
-from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from agents import quiz_agent
 from database import db
-
-script = []      # each entry: list of question texts the fake AI returns
-prompts = []
-
-
-def fake_search(student_id, topic, top_k=3, subject_id=None):
-    return [{"text": f"PASSAGE-{i}", "score": 0.80 - i * 0.002} for i in range(30)]
-
-
-def fake_ai(prompt, timeout=30):
-    prompts.append(prompt)
-    texts = script.pop(0)
-    return json.dumps([{"question": t, "options": ["A", "B", "C", "D"],
-                        "answer": "A", "explanation": "Because."} for t in texts])
-
-
-quiz_agent.retriever.search = fake_search
-quiz_agent.ask_llm = fake_ai
 
 
 def unique(start, n):
     return [f"Unique question number {start + i} zeta{start + i}" for i in range(n)]
 
 
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
+@pytest.fixture
+def ai(monkeypatch):
+    """Fake AI: script holds the questions to return, prompts what it was asked."""
+    ai = SimpleNamespace()
+    ai.script, ai.prompts = [], []
 
-    print("--- Quiz sizes ---")
-    for count in (5, 10, 15):
-        script.append(unique(count * 100, count + 2))
-        quiz = quiz_agent.generate_quiz("topic", count, sid)
-        sent = len(re.findall(r"PASSAGE-", prompts[-1]))
-        print(f"Asked for {count}: got {len(quiz)}, passages sent {sent}")
+    def ask(prompt, timeout=30):
+        ai.prompts.append(prompt)
+        return json.dumps([{"question": t, "options": ["A", "B", "C", "D"], "answer": "A",
+                            "explanation": "Because."} for t in ai.script.pop(0)])
 
-    print("--- Repeats are removed ---")
+    monkeypatch.setattr(
+        quiz_agent.retriever, "search",
+        lambda student_id, topic, top_k=3, subject_id=None: [
+            {"text": f"PASSAGE-{i}", "score": 0.80 - i * 0.002} for i in range(30)])
+    monkeypatch.setattr(quiz_agent, "ask_llm", ask)
+    return ai
+
+
+@pytest.mark.parametrize("count, passages", [(5, 8), (10, 13), (15, 18)])
+def test_quiz_size(sid, ai, count, passages):
+    ai.script.append(unique(100, count + 2))
+    assert len(quiz_agent.generate_quiz("topic", count, sid)) == count
+    assert ai.prompts[-1].count("PASSAGE-") == passages
+
+
+def test_repeats_are_removed_and_history_saved(sid, ai):
     db.add_asked_questions(sid, "graphs", ["What is a node?"])
-    script.append(["What is a node in a graph?"] + unique(900, 6))
-    quiz = quiz_agent.generate_quiz("graphs", 5, sid)
-    texts = [q["question"] for q in quiz]
-    print("Got:", len(quiz), "| repeat removed:", "What is a node in a graph?" not in texts)
-    print("Earlier question shown to the AI:", "- What is a node?" in prompts[-1])
+    ai.script.append(["What is a node in a graph?"] + unique(900, 6))
+    texts = [q["question"] for q in quiz_agent.generate_quiz("graphs", 5, sid)]
+    assert len(texts) == 5
+    assert "What is a node in a graph?" not in texts
+    assert "- What is a node?" in ai.prompts[-1]
+    assert len(db.get_asked_questions(sid, "graphs")) == 6
 
-    print("--- Retry when too few ---")
-    script.append(unique(2000, 3))
-    script.append(unique(3000, 4))
-    calls_before = len(prompts)
-    quiz = quiz_agent.generate_quiz("retry topic", 5, sid)
-    print("Got:", len(quiz), "| AI calls used:", len(prompts) - calls_before)
 
-    print("--- Not covered by the notes ---")
-    script.append([])
-    print("Got:", len(quiz_agent.generate_quiz("unknown", 5, sid)), "| left in script:", len(script))
+def test_asks_again_when_too_few(sid, ai):
+    ai.script += [unique(2000, 3), unique(3000, 4)]
+    assert len(quiz_agent.generate_quiz("retry topic", 5, sid)) == 5
+    assert len(ai.prompts) == 2
 
-    print("--- History is saved ---")
-    print("Remembered for 'graphs':", len(db.get_asked_questions(sid, "graphs")))
+
+def test_topic_not_in_the_notes(sid, ai):
+    ai.script.append([])
+    assert len(quiz_agent.generate_quiz("unknown", 5, sid)) == 0
+    assert len(ai.prompts) == 1

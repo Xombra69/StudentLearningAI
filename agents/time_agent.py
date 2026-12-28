@@ -3,6 +3,7 @@ import math
 from datetime import date, datetime, time, timedelta
 
 from database import db
+from utils import clock as app_clock
 
 SESSION, SHORT_BREAK, LONG_BREAK = 25, 5, 15
 MAX_DAILY = 240
@@ -11,9 +12,11 @@ DAY_END = time(22, 0)
 
 
 def minutes_today(sessions, now):
-    """Minutes of study already marked done today."""
-    return sum(s["minutes"] for s in sessions
-               if s["status"] == "done" and s["start_time"][:10] == now.date().isoformat())
+    """Minutes of study finished today.
+
+    Sessions finished before finish times were saved count on their scheduled day."""
+    return sum(s["minutes"] for s in sessions if s["status"] == "done"
+               and (s.get("completed_at") or s["start_time"])[:10] == now.date().isoformat())
 
 
 def next_free(clock, minutes, busy):
@@ -94,7 +97,7 @@ def assign_topics(tasks, sessions, existing, topic_maker=None, student_id=None):
 
 def replan(student_id, start, daily_limit, now=None, task_ids=None, topic_maker=None):
     """Rebuild the sessions of the chosen tasks (all pending tasks if none chosen)."""
-    now = now or datetime.now()
+    now = now or app_clock.now()
     existing = db.get_sessions(student_id)
     chosen = [t for t in db.get_tasks(student_id)
               if task_ids is None or t["id"] in task_ids]

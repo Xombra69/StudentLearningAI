@@ -1,100 +1,114 @@
-import json
-import tempfile
-from datetime import date, datetime, time, timedelta
-from pathlib import Path
+from datetime import date, datetime, time
+
+import pytest
 
 from agents import subject_planner, time_agent
 from database import db
 
-today = date(2030, 1, 1)
+TODAY = date(2030, 1, 1)
+NOW = datetime(2030, 1, 1, 9, 0)
+EXAM = date(2030, 2, 10)
+TOPICS = ["Nodes", "Edges", "Paths", "Cycles"]
 
-print("--- Plan maths ---")
-specs, stats = subject_planner.plan_specs(
-    "Graphs", ["Nodes", "Edges", "Paths", "Cycles"], date(2030, 1, 31), today, 50, 120)
-for spec in specs:
-    print(f"{spec['title']:<18} {spec['start_date']} -> {spec['deadline']}  "
-          f"{spec['minutes']} min  {spec['topics']}")
-print("Stats:", stats)
-try:
-    subject_planner.plan_specs("Graphs", ["A"], date(2030, 1, 3), today, 50, 120)
-except ValueError as error:
-    print("Exam too soon:", error)
-tight, tight_stats = subject_planner.plan_specs(
-    "Graphs", list("ABCDEFGH"), date(2030, 1, 6), today, 100, 120)
-print("8 topics in 5 days:", [s["deadline"][-2:] for s in tight[:-1]],
-      "| needs", tight_stats["total"], "of", tight_stats["capacity"], "minutes")
 
-print("--- Syllabus from the notes ---")
-subject_planner.retriever.search = lambda student_id, question, top_k=3, subject_id=None: (
-    [{"text": "notes"}] if subject_id == 1 else [])
-replies = iter(['["Nodes", "Edges", "nodes", "Paths", "Cycles", "Trees"]',
-                'Sure! ["Only one"] Hope that helps.'])
-subject_planner.ask_llm = lambda prompt, timeout=30: next(replies)
-subject = {"id": 1, "name": "Graphs", "exam_date": None}
-print("Deduplicated and limited:", subject_planner.syllabus_for(1, subject, 4))
-print("Extra words around the list:", subject_planner.syllabus_for(1, subject, 4))
-try:
-    subject_planner.syllabus_for(1, {"id": 2, "name": "Empty"}, 4)
-except ValueError as error:
-    print("No notes:", error)
+def test_topics_are_spread_before_the_exam():
+    specs, stats = subject_planner.plan_specs("Graphs", TOPICS, date(2030, 1, 31), TODAY, 50, 120)
+    assert [(s["title"], s["start_date"], s["deadline"], s["minutes"], s["topics"])
+            for s in specs] == [
+        ("Graphs: Nodes", "2030-01-01", "2030-01-07", 50, ["Nodes", "Nodes"]),
+        ("Graphs: Edges", "2030-01-07", "2030-01-13", 50, ["Edges", "Edges"]),
+        ("Graphs: Paths", "2030-01-13", "2030-01-19", 50, ["Paths", "Paths"]),
+        ("Graphs: Cycles", "2030-01-19", "2030-01-25", 50, ["Cycles", "Cycles"]),
+        ("Graphs: revision", "2030-01-25", "2030-01-30", 50,
+         ["Revision: Nodes", "Revision: Paths"])]
+    assert stats == {"total": 250, "capacity": 3600, "revision_days": 6}
 
-print("--- Scheduler respects start dates ---")
-now = datetime(2030, 1, 1, 9, 0)
-task = {"id": 1, "title": "T", "deadline": "2030-01-10", "remaining": 50,
-        "start_date": "2030-01-05"}
-sessions, _ = time_agent.build_schedule([task], now, time(18, 0), 120)
-print("First session:", sessions[0]["start_time"])
-task["start_date"] = None
-print("Without a start date:", time_agent.build_schedule([task], now, time(18, 0), 120)[0][0]["start_time"])
 
-print("--- Creating a plan ---")
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
-    graphs = db.add_subject(sid, "Graphs")
-    subject = db.list_subjects(sid)[0]
-    exam = date(2030, 2, 10)
-    result = subject_planner.create_plan(
-        sid, subject, ["Nodes", "Edges", "Paths", "Cycles"], exam, 50, time(18, 0), 120, now)
-    print("Created:", {k: result[k] for k in ("tasks", "sessions", "removed", "skipped")},
-          "| unscheduled:", result["unscheduled"])
-    print("Exam date saved:", db.list_subjects(sid)[0]["exam_date"])
-    tasks = {t["title"]: t for t in db.get_all_tasks(sid)}
-    print("Sources:", sorted((t["title"].split(": ")[1], t["source"]) for t in tasks.values()))
+def test_exam_must_be_three_days_away():
+    with pytest.raises(ValueError, match="at least 3 days away"):
+        subject_planner.plan_specs("Graphs", ["A"], date(2030, 1, 3), TODAY, 50, 120)
+    assert subject_planner.plan_specs("Graphs", ["A"], date(2030, 1, 4), TODAY, 50, 120)
+
+
+def test_crowded_plan():
+    specs, stats = subject_planner.plan_specs(
+        "Graphs", list("ABCDEFGH"), date(2030, 1, 6), TODAY, 100, 120)
+    assert [s["deadline"][-2:] for s in specs[:-1]] == [
+        "02", "02", "03", "03", "04", "04", "05", "05"]
+    assert (stats["total"], stats["capacity"]) == (900, 600)
+
+
+def test_syllabus_comes_from_the_notes(monkeypatch):
+    monkeypatch.setattr(subject_planner.retriever, "search",
+                        lambda student_id, question, top_k=3, subject_id=None: (
+                            [{"text": "notes"}] if subject_id == 1 else []))
+    replies = iter(['["Nodes", "Edges", "nodes", "Paths", "Cycles", "Trees"]',
+                    'Sure! ["Only one"] Hope that helps.'])
+    monkeypatch.setattr(subject_planner, "ask_llm", lambda prompt, timeout=30: next(replies))
+    subject = {"id": 1, "name": "Graphs"}
+    assert subject_planner.syllabus_for(1, subject, 4) == TOPICS
+    assert subject_planner.syllabus_for(1, subject, 4) == ["Only one"]
+    with pytest.raises(ValueError, match="no study material"):
+        subject_planner.syllabus_for(1, {"id": 2, "name": "Empty"}, 4)
+
+
+@pytest.mark.parametrize("start_date, first", [
+    ("2030-01-05", "2030-01-05T18:00"), (None, "2030-01-01T18:00")])
+def test_scheduler_respects_start_dates(start_date, first):
+    task = {"id": 1, "title": "T", "deadline": "2030-01-10", "remaining": 50,
+            "start_date": start_date}
+    sessions, _ = time_agent.build_schedule([task], NOW, time(18, 0), 120)
+    assert sessions[0]["start_time"] == first
+
+
+@pytest.fixture
+def subject(sid):
+    db.add_subject(sid, "Graphs")
+    return db.list_subjects(sid)[0]
+
+
+def create(sid, subject, topics, exam=EXAM, minutes=50):
+    return subject_planner.create_plan(sid, subject, topics, exam, minutes,
+                                       time(18, 0), 120, NOW)
+
+
+def short_titles(sid):
+    return sorted(t["title"].split(": ")[1] for t in db.get_all_tasks(sid))
+
+
+def test_creating_a_plan(sid, subject):
+    result = create(sid, subject, TOPICS)
+    assert {k: result[k] for k in ("tasks", "sessions", "removed", "skipped", "unscheduled")} == {
+        "tasks": 5, "sessions": 10, "removed": 0, "skipped": 0, "unscheduled": {}}
+    assert db.list_subjects(sid)[0]["exam_date"] == "2030-02-10"
+    tasks = {t["id"]: t for t in db.get_all_tasks(sid)}
+    assert sorted(t["source"] for t in tasks.values()) == ["plan"] * 4 + ["revision"]
     sessions = db.get_sessions(sid)
-    inside = all(task["start_date"] <= s["start_time"][:10] <= task["deadline"]
-                 for s in sessions for task in tasks.values() if task["id"] == s["task_id"])
-    print("Every session inside its window:", inside)
-    print("Revision is last:", max(sessions, key=lambda s: s["start_time"])["title"])
-    print("Session topics of Nodes:", [s["topic"] for s in sessions if s["title"].endswith("Nodes")])
-    print("Revision topics:", [s["topic"] for s in sessions if s["title"].endswith("revision")])
+    for s in sessions:
+        task = tasks[s["task_id"]]
+        assert task["start_date"] <= s["start_time"][:10] <= task["deadline"]
+    assert sessions[-1]["title"] == "Graphs: revision"
+    assert [s["topic"] for s in sessions if s["title"] == "Graphs: Nodes"] == ["Nodes", "Nodes"]
+    assert [s["topic"] for s in sessions if s["title"] == "Graphs: revision"] == [
+        "Revision: Nodes", "Revision: Paths"]
 
-    print("--- Planning again keeps your progress ---")
-    first = next(s for s in db.get_sessions(sid) if s["title"].endswith("Nodes"))
-    db.complete_session(first["id"])
-    again = subject_planner.create_plan(
-        sid, subject, ["Nodes", "Edges", "Paths", "Cycles", "Trees"], exam, 50,
-        time(18, 0), 120, now)
-    print("Replaced:", again["removed"], "| kept as is:", again["skipped"],
-          "| new tasks:", again["tasks"])
-    titles = sorted(t["title"].split(": ")[1] for t in db.get_all_tasks(sid))
-    print("Tasks now:", titles)
-    print("Done session survived:",
-          [(s["topic"], s["status"]) for s in db.get_sessions(sid) if s["status"] == "done"])
-    try:
-        subject_planner.create_plan(sid, subject, ["Nodes"], exam, 50, time(18, 0), 120, now)
-    except ValueError as error:
-        print("Nothing new:", error)
-    try:
-        subject_planner.create_plan(sid, subject, ["  "], exam, 50, time(18, 0), 120, now)
-    except ValueError as error:
-        print("Empty list:", error)
 
-    print("--- An impossible plan is flagged ---")
-    other = db.add_subject(sid, "Heavy")
-    heavy = next(s for s in db.list_subjects(sid) if s["name"] == "Heavy")
-    crowded = subject_planner.create_plan(
-        sid, heavy, list("ABCDEF"), date(2030, 1, 5), 100, time(18, 0), 120, now)
-    print("Needs more than it can fit:", crowded["total"] > crowded["capacity"],
-          "| some minutes do not fit:", bool(crowded["unscheduled"]))
+def test_planning_again_keeps_progress(sid, subject):
+    create(sid, subject, TOPICS)
+    first = next(s for s in db.get_sessions(sid) if s["topic"] == "Nodes")
+    db.complete_session(first["id"], NOW)
+    again = create(sid, subject, TOPICS + ["Trees"])
+    assert (again["removed"], again["skipped"], again["tasks"]) == (4, 1, 5)
+    assert short_titles(sid) == ["Cycles", "Edges", "Nodes", "Paths", "Trees", "revision"]
+    assert [s["topic"] for s in db.get_sessions(sid) if s["status"] == "done"] == ["Nodes"]
+
+
+def test_empty_topic_list_is_refused(sid, subject):
+    with pytest.raises(ValueError, match="Add at least one topic"):
+        create(sid, subject, ["  "])
+
+
+def test_impossible_plan_is_flagged(sid, subject):
+    result = create(sid, subject, list("ABCDEF"), date(2030, 1, 5), 100)
+    assert result["total"] > result["capacity"]
+    assert result["unscheduled"]

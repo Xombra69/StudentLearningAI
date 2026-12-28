@@ -1,11 +1,12 @@
 import uuid
-from datetime import date, datetime
+from datetime import date
 
 import streamlit as st
 
 from agents import time_agent
 from coordinator import coordinator
 from database import db
+from utils import clock
 
 ICONS = {"Practice": "🎯", "Revision": "🔁", "Explanation": "💡", "Progression": "🚀"}
 
@@ -36,7 +37,7 @@ def show_stats(student_id, student, now):
 def show():
     student_id = st.session_state.student_id
     student = db.get_student(student_id)
-    now = datetime.now()
+    now = clock.now()
     st.header(f"{greeting(now.hour)}, {student['name'].split()[0]} 👋")
     st.caption("Tell me how much time you have and the agents will pick your best next step.")
     show_stats(student_id, student, now)

@@ -1,75 +1,70 @@
 import json
-import tempfile
 from datetime import datetime, time, timedelta
-from pathlib import Path
+
+import pytest
 
 from agents import time_agent, topic_planner
 from database import db
 
-print("--- Topic planner ---")
-topic_planner.retriever.search = lambda student_id, question, top_k=3, subject_id=None: [{"text": "notes"}]
+NOW = datetime(2030, 1, 1, 9, 0)
 
 
-def ai_says(reply):
-    def fake(prompt, timeout=30):
+@pytest.mark.parametrize("reply, count, expected", [
+    ('["Nodes and edges", "Link types", "Communities"]', 3,
+     ["Nodes and edges", "Link types", "Communities"]),
+    ('["Only one"]', 3, ["Only one", "Review: Social Web", "Review: Social Web"]),
+    ("[]", 2, ["Social Web: part 1", "Social Web: part 2"]),
+    (RuntimeError("AI is down"), 2, ["Social Web: part 1", "Social Web: part 2"]),
+    (RuntimeError("AI is down"), 1, ["Social Web"]),
+])
+def test_topics_always_fill_the_sessions(monkeypatch, reply, count, expected):
+    def ai(prompt, timeout=30):
         if isinstance(reply, Exception):
             raise reply
         return reply
-    topic_planner.ask_llm = fake
+
+    monkeypatch.setattr(topic_planner.retriever, "search",
+                        lambda student_id, question, top_k=3, subject_id=None: [{"text": "n"}])
+    monkeypatch.setattr(topic_planner, "ask_llm", ai)
+    assert topic_planner.topics_for("Social Web", count, 1) == expected
 
 
-ai_says('["Nodes and edges", "Link types", "Communities"]')
-print("Normal:", topic_planner.topics_for("Social Web", 3, 1))
-ai_says('["Only one"]')
-print("Too few:", topic_planner.topics_for("Social Web", 3, 1))
-ai_says("[]")
-print("Not covered:", topic_planner.topics_for("Social Web", 2, 1))
-ai_says(RuntimeError("AI is down"))
-print("AI down:", topic_planner.topics_for("Social Web", 2, 1))
-print("One session:", topic_planner.topics_for("Social Web", 1, 1))
+def test_choosing_tasks_and_continuing_topics(sid):
+    calls = []
 
-print("--- Choosing tasks ---")
-calls = []
+    def maker(title, count):
+        calls.append(title)
+        return [f"{title} topic {n}" for n in range(1, count + 1)]
 
+    def replan(task):
+        time_agent.replan(sid, time(10, 0), 120, NOW, {task}, maker)
 
-def maker(title, count):
-    calls.append(title)
-    return [f"{title} topic {n}" for n in range(1, count + 1)]
+    def sessions_of(task):
+        return [s for s in db.get_sessions(sid) if s["task_id"] == task]
 
+    alpha = db.add_task(sid, "Alpha", "2030-01-03", 75)
+    beta = db.add_task(sid, "Beta", "2030-01-03", 50)
+    replan(beta)
+    assert {s["title"] for s in db.get_sessions(sid)} == {"Beta"}
+    beta_before = sessions_of(beta)
 
-now = datetime(2030, 1, 1, 9, 0)
-with tempfile.TemporaryDirectory() as folder:
-    db.DB_PATH = Path(folder) / "test.db"
-    db.init_db()
-    sid = db.add_student("Test", "BSc")
-    db.add_task(sid, "Alpha", "2030-01-03", 75)
-    db.add_task(sid, "Beta", "2030-01-03", 50)
-    alpha, beta = [t["id"] for t in db.get_tasks(sid)]
+    replan(alpha)
+    assert sessions_of(beta) == beta_before
+    ordered = db.get_sessions(sid)
+    for current, following in zip(ordered, ordered[1:]):
+        end = (datetime.fromisoformat(current["start_time"])
+               + timedelta(minutes=current["minutes"]))
+        assert datetime.fromisoformat(following["start_time"]) >= end
+    # Beta leaves 70 of today's 120 minutes, so Alpha needs a fourth, shorter session
+    assert [s["topic"] for s in sessions_of(alpha)] == [
+        "Alpha topic 1", "Alpha topic 2", "Alpha topic 3", "Review: Alpha"]
 
-    time_agent.replan(sid, time(10, 0), 120, now, {beta}, maker)
-    print("Only Beta planned:", {s["title"] for s in db.get_sessions(sid)})
-    beta_before = [(s["start_time"], s["topic"]) for s in db.get_sessions(sid)]
-
-    time_agent.replan(sid, time(10, 0), 120, now, {alpha}, maker)
-    sessions = db.get_sessions(sid)
-    print("Both planned:", sorted({s["title"] for s in sessions}))
-    print("Beta untouched:", beta_before ==
-          [(s["start_time"], s["topic"]) for s in sessions if s["task_id"] == beta])
-
-    ordered = sorted(sessions, key=lambda s: s["start_time"])
-    clash = any(datetime.fromisoformat(nxt["start_time"]) <
-                datetime.fromisoformat(cur["start_time"]) + timedelta(minutes=cur["minutes"])
-                for cur, nxt in zip(ordered, ordered[1:]))
-    print("Sessions overlap:", clash)
-    print("Alpha topics:", [s["topic"] for s in sessions if s["task_id"] == alpha])
-
-    print("--- Topics continue after progress ---")
-    first = [s for s in db.get_sessions(sid) if s["task_id"] == alpha][0]
-    db.complete_session(first["id"])
+    db.complete_session(sessions_of(alpha)[0]["id"], NOW)
     calls.clear()
-    time_agent.replan(sid, time(10, 0), 120, now, {alpha}, maker)
-    print("Alpha topics now:", [(s["topic"], s["status"]) for s in db.get_sessions(sid)
-                                if s["task_id"] == alpha])
-    print("AI asked again:", bool(calls))
-    print("Topics saved on task:", json.loads(
-        [t for t in db.get_all_tasks(sid) if t["id"] == alpha][0]["topics"]))
+    replan(alpha)
+    assert [(s["topic"], s["status"]) for s in sessions_of(alpha)] == [
+        ("Alpha topic 1", "done"), ("Alpha topic 2", "planned"),
+        ("Alpha topic 3", "planned"), ("Review: Alpha", "planned")]
+    assert calls == []                  # saved topics are reused
+    task = next(t for t in db.get_all_tasks(sid) if t["id"] == alpha)
+    assert json.loads(task["topics"]) == ["Alpha topic 1", "Alpha topic 2", "Alpha topic 3"]

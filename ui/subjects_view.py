@@ -5,6 +5,7 @@ import streamlit as st
 from agents import performance_agent, subject_planner
 from database import db
 from rag import library
+from utils import clock
 
 STATUS_BADGES = {
     "Not started": ":gray-badge[Not started]",
@@ -17,7 +18,7 @@ STATUS_BADGES = {
 def exam_badge(exam_date):
     if not exam_date:
         return ":gray-badge[No exam date]"
-    days = (date.fromisoformat(exam_date) - date.today()).days
+    days = (date.fromisoformat(exam_date) - clock.today()).days
     if days < 0:
         return ":gray-badge[Exam passed]"
     if days == 0:
