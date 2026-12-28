@@ -225,3 +225,16 @@ def test_files_and_other_jobs_are_taken_separately(acting, root, w):
     root("UPDATE app.jobs SET status = 'waiting' WHERE id = %s", (w.job,))
     with acting(None) as q:
         assert q("SELECT id FROM app.take_job(NULL)").fetchone()["id"] == w.job
+
+
+def test_assignment_marks_are_recorded_and_keep_their_maximum(acting, w):
+    with acting(w.teacher) as q:
+        q("UPDATE app.assignment_submissions SET marks = 7 WHERE assignment_id = %s", (w.assignment,))
+    with acting(w.admin) as q:
+        row = q("SELECT * FROM app.audit_logs WHERE record = 'assignment_submissions' "
+                "ORDER BY id DESC LIMIT 1").fetchone()
+        assert (row["actor_id"], row["old_values"]["marks"], row["new_values"]["marks"]) == (
+            w.teacher, 5, 7)
+    for highest in (6, None):
+        refused(acting, w.teacher, errors.CheckViolation,
+                "UPDATE app.assignments SET max_marks = %s WHERE id = %s", (highest, w.assignment))

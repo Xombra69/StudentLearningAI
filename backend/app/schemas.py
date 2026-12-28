@@ -2,15 +2,23 @@
 from datetime import date, datetime, time
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.services import profiles
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 RecordId = Annotated[int, Field(ge=1, lt=2**63)]
+MaxMarks = Annotated[float, Field(gt=0, le=1000, multiple_of=0.5)]
+Marks = Annotated[float, Field(ge=0, le=1000, multiple_of=0.25)]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
 StudyYear = Annotated[int, Field(ge=1, le=10)]
+
+
+def india_time(moment):
+    if moment.tzinfo is not None:
+        raise ValueError("Send India time without a zone")
+    return moment
 
 
 class Request(BaseModel):
@@ -163,8 +171,48 @@ class CoursePeople(Request):
 class ExamInput(Request):
     name: Name
     type: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
-    max_marks: float = Field(gt=0, le=1000, multiple_of=0.5)
+    max_marks: MaxMarks
     exam_date: date | None = None
+
+
+class MarkEntry(Request):
+    """Send marks, or absent, or neither to clear it."""
+    student_id: RecordId
+    marks: Marks | None = None
+    absent: bool = False
+
+    @model_validator(mode="after")
+    def one_of_them(self):
+        if self.absent and self.marks is not None:
+            raise ValueError("Someone who was absent has no marks")
+        return self
+
+
+class MarksSave(Request):
+    entries: list[MarkEntry] = Field(min_length=1, max_length=1000)
+
+
+class Publish(Request):
+    published: bool
+
+
+class AssignmentInput(Request):
+    title: Title
+    instructions: str = Field("", max_length=5000)
+    due_at: Annotated[datetime, AfterValidator(india_time)]
+    max_marks: MaxMarks | None = None
+
+
+class HandInEntry(Request):
+    """handed_in is true, false, or null to clear the record."""
+    student_id: RecordId
+    handed_in: bool | None
+    marks: Marks | None = None
+    feedback: str = Field("", max_length=2000)
+
+
+class HandInsSave(Request):
+    entries: list[HandInEntry] = Field(min_length=1, max_length=1000)
 
 
 # ---- Responses ----
@@ -447,3 +495,88 @@ class Progress(BaseModel):
     sessions_total: int
     sessions_done: int
     plan: list[PlanTask]
+
+
+class CourseName(BaseModel):
+    id: int
+    code: str
+    name: str
+    term: str
+
+
+class TaughtExam(ExamRecord):
+    recorded: int
+    published: int
+
+
+class AssignmentRecord(BaseModel):
+    id: int
+    title: str
+    instructions: str
+    due_at: datetime
+    max_marks: float | None
+
+
+class TaughtAssignment(AssignmentRecord):
+    recorded: int
+    published: int
+
+
+class SupportEntry(BaseModel):
+    id: int
+    name: str
+    roll_number: str | None
+    reasons: list[str]
+
+
+class TaughtCourse(CourseName):
+    students: int
+    exams: list[TaughtExam]
+    assignments: list[TaughtAssignment]
+    support: list[SupportEntry]
+
+
+class StudentMark(BaseModel):
+    id: int
+    name: str
+    roll_number: str | None
+    marks: float | None
+    absent: bool
+    published: bool
+
+
+class ExamRegister(ExamRecord):
+    students: list[StudentMark]
+
+
+class StudentHandIn(BaseModel):
+    id: int
+    name: str
+    roll_number: str | None
+    handed_in: bool | None
+    marks: float | None
+    feedback: str
+    published: bool
+
+
+class HandInRegister(AssignmentRecord):
+    students: list[StudentHandIn]
+
+
+class MyExam(ExamRecord):
+    marks: float | None
+    absent: bool
+    published: bool
+
+
+class MyAssignment(AssignmentRecord):
+    past: bool
+    handed_in: bool | None
+    marks: float | None
+    feedback: str
+    published: bool
+
+
+class MyCourse(CourseName):
+    exams: list[MyExam]
+    assignments: list[MyAssignment]

@@ -285,3 +285,50 @@ export type CoursePeopleAdded = {
   course: CourseDetail;
   problems: { email: string; message: string }[];
 };
+
+// ---- Marks and assignments ----
+
+export type CourseName = Pick<Course, "id" | "code" | "name" | "term">;
+
+export type Assignment = {
+  id: number;
+  title: string;
+  instructions: string;
+  due_at: string;
+  max_marks: number | null;
+};
+
+type Counts = { recorded: number; published: number };
+
+export type TaughtExam = Exam & Counts;
+export type TaughtAssignment = Assignment & Counts;
+
+export type TaughtCourse = CourseName & {
+  students: number;
+  exams: TaughtExam[];
+  assignments: TaughtAssignment[];
+  support: { id: number; name: string; roll_number: string | null; reasons: string[] }[];
+};
+
+type InRegister = { id: number; name: string; roll_number: string | null; published: boolean };
+
+export type StudentMark = InRegister & { marks: number | null; absent: boolean };
+export type ExamRegister = Exam & { students: StudentMark[] };
+
+export type StudentHandIn = InRegister & {
+  handed_in: boolean | null;
+  marks: number | null;
+  feedback: string;
+};
+export type HandInRegister = Assignment & { students: StudentHandIn[] };
+
+export type MyCourse = CourseName & {
+  exams: (Exam & { marks: number | null; absent: boolean; published: boolean })[];
+  assignments: (Assignment & {
+    past: boolean;
+    handed_in: boolean | null;
+    marks: number | null;
+    feedback: string;
+    published: boolean;
+  })[];
+};

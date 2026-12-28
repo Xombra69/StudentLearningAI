@@ -1,0 +1,272 @@
+"""Marks and assignments. Faculty enter them, and students see what was published.
+
+The database makes sure that faculty only reach the courses they teach, and that students
+only see their own published results."""
+from psycopg.errors import CheckViolation, ForeignKeyViolation
+
+from app.core.errors import NotFound, RuleError
+from app.database import db
+
+# The support list. Fixed rules, not AI, so that faculty can see exactly why someone is on it
+LOW_AVERAGE = 40        # percent
+MOST_ABSENCES = 2
+MOST_MISSED = 2
+
+NOT_ENROLLED = "Someone in this list is no longer in the course. Open the page again."
+RESULTS = """
+    SELECT m.student_id, 100 * m.marks / e.max_marks AS percent, m.absent, false AS missed
+    FROM app.exam_marks m JOIN app.exams e ON e.id = m.exam_id WHERE m.course_id = %(id)s
+    UNION ALL
+    SELECT s.student_id, 100 * s.marks / a.max_marks, false,
+           s.submitted_at IS NULL AND a.due_at < now()
+    FROM app.assignment_submissions s JOIN app.assignments a ON a.id = s.assignment_id
+    WHERE s.course_id = %(id)s"""
+
+
+def _rows(conn, sql, params=()):
+    return [db.plain(row) for row in conn.execute(sql, params)]
+
+
+def _one(conn, what, sql, params):
+    row = db.plain(conn.execute(sql, params).fetchone())
+    if row is None:
+        raise NotFound(what)
+    return row
+
+
+# ---- Courses of a faculty member ----
+
+def courses(faculty_id):
+    with db.get_connection(faculty_id) as conn:
+        return _rows(conn, "SELECT id, code, name, term FROM app.courses "
+                           "ORDER BY term DESC, lower(code), id")
+
+
+def course(faculty_id, course_id):
+    with db.get_connection(faculty_id) as conn:
+        found = _one(conn, "Course", "SELECT id, code, name, term FROM app.courses WHERE id = %s",
+                     (course_id,))
+        students = conn.execute("SELECT count(*) AS n FROM app.enrolments WHERE course_id = %s",
+                                (course_id,)).fetchone()["n"]
+        exams = _rows(conn, """
+            SELECT e.id, e.name, e.type, e.exam_date, e.max_marks, count(m.id) AS recorded,
+                   count(m.id) FILTER (WHERE m.published) AS published
+            FROM app.exams e LEFT JOIN app.exam_marks m ON m.exam_id = e.id
+            WHERE e.course_id = %s GROUP BY e.id ORDER BY e.exam_date NULLS LAST, e.id""",
+                      (course_id,))
+        assignments = _rows(conn, """
+            SELECT a.id, a.title, a.instructions, a.due_at, a.max_marks, count(s.id) AS recorded,
+                   count(s.id) FILTER (WHERE s.published) AS published
+            FROM app.assignments a LEFT JOIN app.assignment_submissions s ON s.assignment_id = a.id
+            WHERE a.course_id = %s GROUP BY a.id ORDER BY a.due_at DESC, a.id""", (course_id,))
+        return {**found, "students": students, "exams": exams, "assignments": assignments,
+                "support": _support(conn, course_id)}
+
+
+def _support(conn, course_id):
+    rows = conn.execute(f"""
+        SELECT u.id, u.name, p.roll_number, avg(r.percent) AS average,
+               count(*) FILTER (WHERE r.absent) AS absences,
+               count(*) FILTER (WHERE r.missed) AS missed
+        FROM ({RESULTS}) r JOIN app.users u ON u.id = r.student_id AND u.active
+        LEFT JOIN app.student_profiles p ON p.user_id = u.id
+        GROUP BY u.id, p.roll_number ORDER BY average NULLS LAST, lower(u.name)""",
+                        {"id": course_id}).fetchall()
+    listed = []
+    for row in rows:
+        reasons = []
+        if row["average"] is not None and row["average"] < LOW_AVERAGE:
+            # One decimal, so that 39.6 does not look like the 40 it is below
+            shown = min(round(float(row["average"]), 1), LOW_AVERAGE - 0.1)
+            reasons.append(f"Average {shown:g}%, below {LOW_AVERAGE}%")
+        if row["absences"] >= MOST_ABSENCES:
+            reasons.append(f"Absent from {row['absences']} exams")
+        if row["missed"] >= MOST_MISSED:
+            reasons.append(f"Did not hand in {row['missed']} assignments")
+        if reasons:
+            listed.append({"id": row["id"], "name": row["name"],
+                           "roll_number": row["roll_number"], "reasons": reasons})
+    return listed
+
+
+# ---- Exam marks ----
+
+def _exam(conn, exam_id):
+    return _one(conn, "Exam", "SELECT id, course_id, name, type, exam_date, max_marks "
+                              "FROM app.exams WHERE id = %s", (exam_id,))
+
+
+def _exam_register(conn, exam_id):
+    exam = _exam(conn, exam_id)
+    students = _rows(conn, """
+        SELECT u.id, u.name, p.roll_number, m.marks, coalesce(m.absent, false) AS absent,
+               coalesce(m.published, false) AS published
+        FROM app.enrolments e JOIN app.users u ON u.id = e.student_id
+        LEFT JOIN app.student_profiles p ON p.user_id = u.id
+        LEFT JOIN app.exam_marks m ON m.student_id = u.id AND m.exam_id = %s
+        WHERE e.course_id = %s AND (u.active OR m.id IS NOT NULL)
+        ORDER BY p.roll_number NULLS LAST, lower(u.name), u.id""", (exam_id, exam["course_id"]))
+    return {**exam, "students": students}
+
+
+def exam_register(faculty_id, exam_id):
+    with db.get_connection(faculty_id) as conn:
+        return _exam_register(conn, exam_id)
+
+
+def save_marks(faculty_id, exam_id, entries):
+    """Each entry has marks, or absent, or neither to clear it. New ones are not published yet."""
+    try:
+        with db.get_connection(faculty_id) as conn:
+            exam = _exam(conn, exam_id)
+            for entry in entries:
+                student = entry["student_id"]
+                if entry["marks"] is None and not entry["absent"]:
+                    conn.execute("DELETE FROM app.exam_marks WHERE exam_id = %s AND student_id = %s",
+                                 (exam_id, student))
+                    continue
+                conn.execute(
+                    "INSERT INTO app.exam_marks (institution_id, exam_id, course_id, student_id, "
+                    "marks, absent, entered_by) VALUES (app.my_institution(), %s, %s, %s, %s, %s, %s) "
+                    "ON CONFLICT (exam_id, student_id) DO UPDATE SET marks = excluded.marks, "
+                    "absent = excluded.absent",
+                    (exam_id, exam["course_id"], student, entry["marks"], entry["absent"], faculty_id))
+            return _exam_register(conn, exam_id)
+    except CheckViolation:
+        raise RuleError(f"The highest mark is {exam['max_marks']:g}. Nothing was saved.") from None
+    except ForeignKeyViolation:
+        raise RuleError(NOT_ENROLLED) from None
+
+
+def publish_marks(faculty_id, exam_id, published):
+    with db.get_connection(faculty_id) as conn:
+        _exam(conn, exam_id)
+        conn.execute("UPDATE app.exam_marks SET published = %s WHERE exam_id = %s "
+                     "AND published <> %s", (published, exam_id, published))
+        return _exam_register(conn, exam_id)
+
+
+# ---- Assignments ----
+
+def _assignment(conn, assignment_id):
+    return _one(conn, "Assignment", "SELECT id, course_id, title, instructions, due_at, max_marks "
+                                    "FROM app.assignments WHERE id = %s", (assignment_id,))
+
+
+def add_assignment(faculty_id, course_id, title, due_at, instructions="", max_marks=None):
+    with db.get_connection(faculty_id) as conn:
+        _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+        conn.execute("INSERT INTO app.assignments (institution_id, course_id, created_by, title, "
+                     "instructions, due_at, max_marks) "
+                     "VALUES (app.my_institution(), %s, %s, %s, %s, %s, %s)",
+                     (course_id, faculty_id, title, instructions, db.from_india(due_at.isoformat()),
+                      max_marks))
+    return course(faculty_id, course_id)
+
+
+def change_assignment(faculty_id, assignment_id, title, due_at, instructions="", max_marks=None):
+    try:
+        with db.get_connection(faculty_id) as conn:
+            course_id = _assignment(conn, assignment_id)["course_id"]
+            conn.execute("UPDATE app.assignments SET title = %s, instructions = %s, due_at = %s, "
+                         "max_marks = %s WHERE id = %s",
+                         (title, instructions, db.from_india(due_at.isoformat()), max_marks,
+                          assignment_id))
+    except CheckViolation:
+        raise RuleError("Some students already have marks that do not fit this maximum.") from None
+    return course(faculty_id, course_id)
+
+
+def delete_assignment(faculty_id, assignment_id):
+    try:
+        with db.get_connection(faculty_id) as conn:
+            course_id = _assignment(conn, assignment_id)["course_id"]
+            conn.execute("DELETE FROM app.assignments WHERE id = %s", (assignment_id,))
+    except ForeignKeyViolation:
+        raise RuleError("Hand-ins were already recorded for this assignment, so it stays.") from None
+    return course(faculty_id, course_id)
+
+
+def _hand_ins(conn, assignment_id):
+    assignment = _assignment(conn, assignment_id)
+    students = _rows(conn, """
+        SELECT u.id, u.name, p.roll_number, s.marks, coalesce(s.feedback, '') AS feedback,
+               CASE WHEN s.id IS NOT NULL THEN s.submitted_at IS NOT NULL END AS handed_in,
+               coalesce(s.published, false) AS published
+        FROM app.enrolments e JOIN app.users u ON u.id = e.student_id
+        LEFT JOIN app.student_profiles p ON p.user_id = u.id
+        LEFT JOIN app.assignment_submissions s ON s.student_id = u.id AND s.assignment_id = %s
+        WHERE e.course_id = %s AND (u.active OR s.id IS NOT NULL)
+        ORDER BY p.roll_number NULLS LAST, lower(u.name), u.id""",
+                     (assignment_id, assignment["course_id"]))
+    return {**assignment, "students": students}
+
+
+def hand_ins(faculty_id, assignment_id):
+    with db.get_connection(faculty_id) as conn:
+        return _hand_ins(conn, assignment_id)
+
+
+def save_hand_ins(faculty_id, assignment_id, entries):
+    """handed_in is yes, no, or empty to clear the record."""
+    try:
+        with db.get_connection(faculty_id) as conn:
+            assignment = _assignment(conn, assignment_id)
+            highest = assignment["max_marks"]
+            for entry in entries:
+                student, marks = entry["student_id"], entry["marks"]
+                if marks is not None and not entry["handed_in"]:
+                    raise RuleError("Only work that was handed in can have marks.")
+                if marks is not None and highest is None:
+                    raise RuleError("This assignment has no maximum marks. Set them first.")
+                if entry["handed_in"] is None:
+                    conn.execute("DELETE FROM app.assignment_submissions "
+                                 "WHERE assignment_id = %s AND student_id = %s",
+                                 (assignment_id, student))
+                    continue
+                conn.execute(
+                    "INSERT INTO app.assignment_submissions AS old (institution_id, assignment_id, "
+                    "course_id, student_id, submitted_at, marks, feedback) VALUES "
+                    "(app.my_institution(), %s, %s, %s, CASE WHEN %s THEN now() END, %s, %s) "
+                    "ON CONFLICT (assignment_id, student_id) DO UPDATE SET marks = excluded.marks, "
+                    "feedback = excluded.feedback, submitted_at = CASE WHEN excluded.submitted_at "
+                    "IS NOT NULL THEN coalesce(old.submitted_at, excluded.submitted_at) END",
+                    (assignment_id, assignment["course_id"], student, entry["handed_in"], marks,
+                     entry["feedback"]))
+            return _hand_ins(conn, assignment_id)
+    except CheckViolation:
+        raise RuleError(f"The highest mark is {highest:g}. Nothing was saved.") from None
+    except ForeignKeyViolation:
+        raise RuleError(NOT_ENROLLED) from None
+
+
+def publish_hand_ins(faculty_id, assignment_id, published):
+    with db.get_connection(faculty_id) as conn:
+        _assignment(conn, assignment_id)
+        conn.execute("UPDATE app.assignment_submissions SET published = %s WHERE assignment_id = %s "
+                     "AND published <> %s", (published, assignment_id, published))
+        return _hand_ins(conn, assignment_id)
+
+
+# ---- What a student sees ----
+
+def my_courses(student_id):
+    """The student's courses with their own published results. Unpublished ones stay hidden."""
+    with db.get_connection(student_id) as conn:
+        found = _rows(conn, "SELECT id, code, name, term FROM app.courses "
+                            "ORDER BY term DESC, lower(code), id")
+        exams = _rows(conn, """
+            SELECT e.course_id, e.id, e.name, e.type, e.exam_date, e.max_marks, m.marks,
+                   coalesce(m.absent, false) AS absent, m.id IS NOT NULL AS published
+            FROM app.exams e LEFT JOIN app.exam_marks m ON m.exam_id = e.id AND m.student_id = %s
+            ORDER BY e.exam_date NULLS LAST, e.id""", (student_id,))
+        assignments = _rows(conn, """
+            SELECT a.course_id, a.id, a.title, a.instructions, a.due_at, a.max_marks, s.marks,
+                   a.due_at < now() AS past, coalesce(s.feedback, '') AS feedback,
+                   CASE WHEN s.id IS NOT NULL THEN s.submitted_at IS NOT NULL END AS handed_in,
+                   s.id IS NOT NULL AS published
+            FROM app.assignments a
+            LEFT JOIN app.assignment_submissions s ON s.assignment_id = a.id AND s.student_id = %s
+            ORDER BY a.due_at DESC, a.id""", (student_id,))
+    return [{**c, "exams": [e for e in exams if e["course_id"] == c["id"]],
+             "assignments": [a for a in assignments if a["course_id"] == c["id"]]} for c in found]

@@ -189,7 +189,8 @@ def test_each_role_only_reaches_its_own_requests(as_, server):
     for path, methods in paths.items():
         if path in ("/health", "/account"):
             continue
-        blocked = ["Teacher", "Student" if path.startswith("/admin") else "Admin"]
+        owner = {"admin": "Admin", "teaching": "Teacher"}.get(path.split("/")[1], "Student")
+        blocked = {"Admin", "Teacher", "Student"} - {owner}
         for method in methods:
             for name in blocked:
                 response = as_(name, method, path.replace("{", "").replace("}", ""))

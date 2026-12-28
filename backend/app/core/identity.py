@@ -84,4 +84,5 @@ def current_student(person: Annotated[dict, Depends(needs("student"))]) -> dict:
 
 
 Student = Annotated[dict, Depends(current_student)]
+Faculty = Annotated[dict, Depends(needs("faculty"))]
 Admin = Annotated[dict, Depends(needs("admin"))]

@@ -24,14 +24,17 @@ const STUDENT_PAGES = [
   { href: "/chat", name: "Chat" },
   { href: "/quiz", name: "Quiz" },
   { href: "/progress", name: "Progress" },
+  { href: "/marks", name: "Marks" },
 ];
+
+const FACULTY_PAGES = [{ href: "/teaching", name: "My courses" }];
 
 const ADMIN_PAGES = [
   { href: "/people", name: "People" },
   { href: "/courses", name: "Courses" },
 ];
 
-const PAGES = { student: STUDENT_PAGES, admin: ADMIN_PAGES, faculty: [] };
+const PAGES = { student: STUDENT_PAGES, faculty: FACULTY_PAGES, admin: ADMIN_PAGES };
 
 function Loading() {
   const [slow, setSlow] = useState(false);
@@ -58,7 +61,7 @@ export default function Session({ children }: { children: ReactNode }) {
     <div className={styles.page}>
       <header className={styles.header}>
         <Image src="/logo.svg" alt="Study Assistant" width={240} height={40} priority />
-        {account && PAGES[account.role].length > 0 && (
+        {account && (
           <nav aria-label="Pages" className={styles.nav}>
             {PAGES[account.role].map((page) => (
               <Link
