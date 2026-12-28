@@ -2,6 +2,7 @@
 
 Tests never touch the real data folder and can never call Gemini."""
 import re
+import time
 import zlib
 
 import numpy as np
@@ -24,7 +25,7 @@ class FakeModel:
             v[zlib.crc32(word.encode()) % 64] += 1
         return v
 
-    def embed(self, texts):
+    def embed(self, texts, batch_size=None):
         return [self.vector(t) for t in texts]
 
     def query_embed(self, question):
@@ -42,6 +43,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(ingest, "LEGACY_DIR", tmp_path / "knowledge_base")
     monkeypatch.setattr(ingest, "LEGACY_INDEX", tmp_path / "index.npz")
     monkeypatch.setattr(retriever, "INDEX_DIR", tmp_path / "indexes")
+    monkeypatch.setattr(config, "UPLOAD_DIR", tmp_path / "uploads")
     monkeypatch.setattr(retriever, "get_model", FakeModel)
     monkeypatch.setattr(llm_client.genai, "Client", no_gemini)
     db.init_db()
@@ -68,3 +70,19 @@ def api(server, sid):
     """The API, used by the test student."""
     server.headers["X-Test-Student"] = str(sid)
     return server
+
+
+@pytest.fixture
+def finish(api):
+    """Send a request that starts a job, wait for it, and return the finished job."""
+    def run(method, url, **kwargs):
+        response = api.request(method, url, **kwargs)
+        assert response.status_code == 202, response.text
+        job = response.json()
+        for _ in range(500):
+            if job["status"] in ("finished", "failed"):
+                return job
+            time.sleep(0.02)
+            job = api.get(f"/jobs/{job['id']}").json()
+        raise AssertionError("The job did not finish")
+    return run

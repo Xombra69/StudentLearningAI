@@ -11,11 +11,13 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 from app import config
-from app.api import planner, profile, progress, subjects
+from app.api import jobs, library, planner, profile, progress, study, subjects
 from app.core.errors import NotFound, RuleError
 from app.core.identity import check_safe_to_start
+from app.core.limits import BodyLimit
 from app.database import db
 from app.schemas import Health
+from app.services.jobs import Worker
 
 log = logging.getLogger("uvicorn.error")
 
@@ -26,13 +28,17 @@ async def lifespan(app):
     if not db.DB_PATH.exists():
         raise RuntimeError("No database yet. Run: python scripts/copy_data.py")
     db.init_db()
+    worker = Worker()
+    worker.start()
     yield
+    worker.stop()
 
 
 app = FastAPI(
-    title="Student Learning API", version="0.1.0", lifespan=lifespan,
+    title="Student Learning API", version="0.2.0", lifespan=lifespan,
     description="Runs on your own computer with a copy of the data. Click **Authorize** "
                 "and enter a student ID to try the requests. Times are India time.")
+app.add_middleware(BodyLimit)
 app.add_middleware(CORSMiddleware, allow_origins=config.WEB_ORIGINS,
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                    allow_headers=["Content-Type", "X-Test-Student"])
@@ -62,5 +68,5 @@ def health():
     return {"status": "ok", "database": "ok"}
 
 
-for part in (profile, subjects, planner, progress):
+for part in (profile, subjects, library, planner, study, progress, jobs):
     app.include_router(part.router)

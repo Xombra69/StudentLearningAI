@@ -46,12 +46,33 @@ Tests use their own empty database and never call Gemini.
 | `app/core` | Who is asking, and safe errors |
 | `app/schemas.py` | What requests must contain and what answers look like |
 
+## Slow work
+
+Notes, chat, quizzes, topic suggestions, schedules, uploads and the next activity run in the
+background. The request returns a job. Ask `GET /jobs/{id}` until its status is `finished` or
+`failed`. Each student can have one job at a time and 40 AI jobs a day.
+
+## Gemini
+
+Everything except AI writing works without a key. To use AI, open `backend/.env` in VS Code and
+add your own `GEMINI_API_KEY=` line, then restart the API. See what it used with:
+
+```
+.venv\Scripts\python scripts\ai_usage.py
+```
+
 ## Working now
 
-Health, profile, today's numbers and reminders, subjects, exam plans, tasks, schedule,
-sessions and progress.
+Everything the Streamlit app does except creating profiles, which will become accounts made by
+an administrator: today, next activity, subjects, exam plans, planner, library, notes with
+highlights, chat, quizzes and progress.
 
 ## Not built yet
 
-Next activity, topic suggestions, library, notes, chat, quizzes and deleting a subject
-(step 4b); PostgreSQL (step 5); real sign-in (step 6).
+PostgreSQL (step 5), real sign-in (step 6), and faculty and administrator features (step 7).
+
+## Memory
+
+Measured on Windows with the real search model: 129 MB at start, about 300 MB in use, 410 MB at
+its highest while indexing an 80,000 word file. A 512 MB server is possible but tight. It must
+be measured again on the server itself.

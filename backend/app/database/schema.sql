@@ -89,3 +89,51 @@ CREATE TABLE IF NOT EXISTS subjects (
     exam_date TEXT,
     UNIQUE (student_id, name)
 );
+
+
+-- Used only by the API
+
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    kind TEXT NOT NULL,
+    params TEXT NOT NULL,
+    uses_ai INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'waiting'
+        CHECK (status IN ('waiting', 'running', 'finished', 'failed')),
+    tries INTEGER NOT NULL DEFAULT 0,
+    step INTEGER,
+    steps INTEGER,
+    result TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    finished_at TEXT
+);
+
+-- One job at a time per student
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_job ON jobs (student_id)
+    WHERE status IN ('waiting', 'running');
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    kind TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    seconds REAL NOT NULL,
+    calls INTEGER NOT NULL,
+    input_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS quizzes (
+    id TEXT PRIMARY KEY,
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    subject_id INTEGER,
+    topic TEXT NOT NULL,
+    asked INTEGER NOT NULL,
+    questions TEXT NOT NULL,
+    answers TEXT,
+    created_at TEXT NOT NULL,
+    submitted_at TEXT
+);

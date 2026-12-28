@@ -44,4 +44,4 @@ def saved_notes_on(student_id, topic):
 
 
 def save_notes(student_id, title, content):
-    db.save_note(student_id, title[:TITLE_LENGTH], content)
+    return db.save_note(student_id, title[:TITLE_LENGTH], content)

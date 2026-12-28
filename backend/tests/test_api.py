@@ -85,7 +85,7 @@ def test_planning_a_subject(api, sid):
     assert (ok(api.get("/tasks")), ok(api.get("/sessions"))) == before
 
 
-def test_tasks_schedule_and_study_time(api, sid):
+def test_tasks_schedule_and_study_time(api, sid, finish):
     graphs = db.add_subject(sid, "Graphs")
     later = ok(api.post("/tasks", json={"title": " Later ", "deadline": day(9),
                                         "minutes": 50, "subject_id": graphs}), 201)
@@ -93,14 +93,15 @@ def test_tasks_schedule_and_study_time(api, sid):
     assert (later["title"], later["due"]) == ("Later", {"state": "later", "days": 9})
     assert [t["title"] for t in ok(api.get("/tasks"))] == ["Soon", "Later"]
 
-    built = ok(api.put("/schedule", json={"task_ids": [later["id"], soon["id"]]}))
-    assert built["unscheduled"] == []
-    assert [(s["topic"], s["state"], s["start_time"]) for s in built["sessions"]] == [
+    job = finish("PUT", "/schedule", json={"task_ids": [later["id"], soon["id"]]})
+    assert job["result"] == {"unscheduled": []}
+    sessions = ok(api.get("/sessions"))
+    assert [(s["topic"], s["state"], s["start_time"]) for s in sessions] == [
         ("Soon 1", "planned", "2030-01-05T18:00:00"),
         ("Later 1", "planned", "2030-01-05T18:30:00"),
         ("Later 2", "planned", "2030-01-05T19:00:00")]
 
-    first = built["sessions"][1]["id"]
+    first = sessions[1]["id"]
     ok(api.post(f"/sessions/{first}/done"), 204)
     done = ok(api.get("/sessions", params={"state": "done"}))
     assert [(s["id"], s["completed_at"]) for s in done] == [(first, "2030-01-05T17:00:00")]
@@ -114,10 +115,10 @@ def test_tasks_schedule_and_study_time(api, sid):
     assert "Soon" not in {s["title"] for s in ok(api.get("/sessions"))}
 
 
-def test_work_that_does_not_fit_is_reported(api):
+def test_work_that_does_not_fit_is_reported(api, finish):
     task = ok(api.post("/tasks", json={"title": "Big", "deadline": day(0), "minutes": 600}), 201)
-    built = ok(api.put("/schedule", json={"task_ids": [task["id"]]}))
-    assert built["unscheduled"] == [{"title": "Big", "minutes": 480}]
+    job = finish("PUT", "/schedule", json={"task_ids": [task["id"]]})
+    assert job["result"]["unscheduled"] == [{"title": "Big", "minutes": 480}]
 
 
 @pytest.mark.parametrize("bad, status", [

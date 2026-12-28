@@ -4,7 +4,7 @@ from app.core.errors import NotFound
 from app.core.identity import Student
 from app.database import db
 from app.schemas import Progress, RecordId
-from app.services import progress
+from app.services import planner, progress
 
 router = APIRouter(tags=["Progress"])
 
@@ -22,4 +22,6 @@ def read_progress(student: Student, subject_id: RecordId | None = None):
                        for t in analysis["topics"]],
             "recurring": analysis["recurring"], "revise": analysis["revise"],
             "sessions_total": plan["sessions"], "sessions_done": plan["sessions_done"],
-            "plan": plan["tasks"]}
+            "plan": [{**t, "sessions": [
+                {**s, "study_topic": planner.study_topic(s)} for s in t["sessions"]]}
+                for t in plan["tasks"]]}

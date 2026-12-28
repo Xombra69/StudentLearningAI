@@ -236,9 +236,9 @@ def complete_session(student_id, session_id, now=None):
 
 def save_note(student_id, title, content):
     with get_connection() as conn:
-        conn.execute(
+        return conn.execute(
             "INSERT INTO saved_notes (student_id, title, content) VALUES (?, ?, ?)",
-            (student_id, title, content))
+            (student_id, title, content)).lastrowid
 
 
 def get_notes(student_id):
@@ -247,6 +247,20 @@ def get_notes(student_id):
             "SELECT * FROM saved_notes WHERE student_id = ? ORDER BY id DESC",
             (student_id,)).fetchall()
         return [dict(row) for row in rows]
+
+
+def get_note(student_id, note_id):
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM saved_notes WHERE id = ? AND student_id = ?",
+                           (note_id, student_id)).fetchone()
+        return dict(row) if row else None
+
+
+def set_highlights(student_id, note_id, highlights_json):
+    with get_connection() as conn:
+        return conn.execute(
+            "UPDATE saved_notes SET highlights = ? WHERE id = ? AND student_id = ?",
+            (highlights_json, note_id, student_id)).rowcount > 0
 
 
 def delete_note(student_id, note_id):
@@ -260,6 +274,7 @@ def migrate():
     add_topic_columns()
     add_subject_columns()
     add_completed_column()
+    add_highlights_column()
     with get_connection() as conn:
         columns = [r["name"] for r in conn.execute("PRAGMA table_info(students)")]
         if "daily_limit" not in columns:
@@ -327,6 +342,13 @@ def add_topic_columns():
             existing = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
             if column not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+
+
+def add_highlights_column():
+    with get_connection() as conn:
+        existing = [r["name"] for r in conn.execute("PRAGMA table_info(saved_notes)")]
+        if "highlights" not in existing:
+            conn.execute("ALTER TABLE saved_notes ADD COLUMN highlights TEXT")
 
 
 def add_completed_column():
@@ -403,8 +425,9 @@ def delete_subject(student_id, subject_id):
         if not _owns(conn, "subjects", student_id, subject_id):
             return False
         conn.execute("UPDATE tasks SET subject_id = NULL WHERE subject_id = ?", (subject_id,))
-        conn.execute("UPDATE quiz_results SET subject_id = NULL WHERE subject_id = ?",
-                     (subject_id,))
+        for table in ("quiz_results", "quizzes"):
+            conn.execute(f"UPDATE {table} SET subject_id = NULL WHERE subject_id = ?",
+                         (subject_id,))
         conn.execute("DELETE FROM subjects WHERE id = ?", (subject_id,))
         return True
 

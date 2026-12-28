@@ -1,4 +1,6 @@
 import json
+import os
+import threading
 from functools import lru_cache
 
 import numpy as np
@@ -9,11 +11,26 @@ from app.rag.ingest import load_pages
 
 INDEX_DIR = BASE_DIR / "data" / "indexes"      # one search index per student
 MODEL_NAME = "BAAI/bge-small-en-v1.5"
+BATCH = 16      # passages embedded at once; small batches need much less memory
+
+changing = threading.RLock()        # held while a library and its index change
+_index_file = threading.Lock()      # held while an index file is opened or replaced
+_model = threading.Lock()
 
 
 @lru_cache(maxsize=1)
-def get_model():
+def _load_model():
     return TextEmbedding(MODEL_NAME)
+
+
+def get_model():
+    with _model:        # two threads must not load it twice
+        return _load_model()
+
+
+def _read_index(path):
+    with _index_file, np.load(path) as index:
+        return index["vectors"], json.loads(str(index["chunks"]))
 
 
 def index_path(student_id):
@@ -35,15 +52,33 @@ def chunk_pages(pages, size=100, overlap=20):
 
 
 def build_index(student_id):
-    """Rebuild one student's search index. Returns the number of chunks."""
+    """Bring one student's search index up to date. Returns the number of chunks.
+
+    Passages that were already indexed keep their vectors, so only new text is embedded."""
+    with changing:
+        return _build_index(student_id)
+
+
+def _build_index(student_id):
     chunks = chunk_pages(load_pages(student_id))
     path = index_path(student_id)
     if not chunks:
-        path.unlink(missing_ok=True)
+        with _index_file:
+            path.unlink(missing_ok=True)
         return 0
     INDEX_DIR.mkdir(parents=True, exist_ok=True)
-    vectors = np.array(list(get_model().embed([c["text"] for c in chunks])))
-    np.savez(path, vectors=vectors, chunks=np.array(json.dumps(chunks)))
+    known = {}
+    if path.exists():
+        old_vectors, old_chunks = _read_index(path)
+        known = {c["text"]: v for c, v in zip(old_chunks, old_vectors)}
+    new = list(dict.fromkeys(c["text"] for c in chunks if c["text"] not in known))
+    if new:
+        known.update(zip(new, get_model().embed(new, batch_size=BATCH)))
+    vectors = np.array([known[c["text"]] for c in chunks])
+    temporary = path.with_suffix(".tmp.npz")
+    np.savez(temporary, vectors=vectors, chunks=np.array(json.dumps(chunks)))
+    with _index_file:       # searches see the old index or the new one, never half of it
+        os.replace(temporary, path)
     return len(chunks)
 
 
@@ -52,9 +87,7 @@ def search(student_id, question, top_k=3, subject_id=None):
     path = index_path(student_id)
     if not path.exists() and not build_index(student_id):
         return []
-    with np.load(path) as index:
-        vectors = index["vectors"]
-        chunks = json.loads(str(index["chunks"]))
+    vectors, chunks = _read_index(path)
     keep = np.array([subject_id is None or c["subject_id"] == subject_id for c in chunks])
     if not keep.any():
         return []

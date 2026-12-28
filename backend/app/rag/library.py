@@ -1,10 +1,28 @@
+import logging
 import shutil
 from pathlib import Path
 
+from app.core.errors import RuleError
 from app.database import db
 from app.rag import ingest, retriever
 
 TYPES = ("pdf", "docx", "txt", "md")
+MAX_FILE = 10 * 1024 * 1024
+MAX_TOTAL = 100 * 1024 * 1024       # per student
+log = logging.getLogger("uvicorn.error")
+
+
+def check_file(student_id, name, size, waiting=0):
+    """Refuse a file before it is stored. waiting is the size of files in the same upload."""
+    if (len(name) > 150 or name.startswith(".") or name != name.strip()
+            or any(c in '<>:"/\\|?*' or not c.isprintable() for c in name)):
+        raise RuleError("Rename the file using only letters, numbers, spaces, - and _.")
+    if kind_of(name) not in TYPES:
+        raise RuleError(f"{name}: use a PDF, Word, text or Markdown file")
+    if size > MAX_FILE:
+        raise RuleError(f"{name} is larger than 10 MB")
+    if sum(f["size"] for f in list_files(student_id)) + waiting + size > MAX_TOTAL:
+        raise RuleError("Your library is full (100 MB). Remove some files first.")
 
 
 def kind_of(path):
@@ -29,6 +47,11 @@ def list_files(student_id, subject_id=None):
 
 
 def add_file(student_id, subject_id, name, data):
+    with retriever.changing:
+        return _add_file(student_id, subject_id, name, data)
+
+
+def _add_file(student_id, subject_id, name, data):
     folder = ingest.subject_dir(student_id, subject_id)
     path = folder / Path(name).name
     if kind_of(path) not in TYPES:
@@ -40,34 +63,43 @@ def add_file(student_id, subject_id, name, data):
     try:
         if not any(p["text"] for p in ingest.load_pages(student_id, subject_id)
                    if p["source"] == path.name):
-            raise ValueError("no readable text (is it a scanned PDF?)")
+            raise RuleError("no readable text (is it a scanned PDF?)")
         retriever.build_index(student_id)
     except Exception as error:
         path.unlink(missing_ok=True)
-        return False, f"Could not add {path.name}: {error}"
+        reason = error if isinstance(error, RuleError) else "the file could not be read"
+        if reason is not error:
+            log.warning("A file could not be read: %s", type(error).__name__)
+        return False, f"Could not add {path.name}: {reason}"
     return True, f"Added {path.name}"
 
 
 def remove_file(student_id, subject_id, name):
-    (ingest.subject_dir(student_id, subject_id) / Path(name).name).unlink(missing_ok=True)
-    retriever.build_index(student_id)
+    with retriever.changing:
+        (ingest.subject_dir(student_id, subject_id) / Path(name).name).unlink(missing_ok=True)
+        retriever.build_index(student_id)
 
 
 def move_file(student_id, from_id, to_id, name):
+    name = Path(name).name
     source = ingest.subject_dir(student_id, from_id) / name
     target = ingest.subject_dir(student_id, to_id) / name
-    if target.exists():
-        return False, f"{name} is already in that subject"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(source), target)
-    retriever.build_index(student_id)
+    with retriever.changing:
+        if target.exists():
+            return False, f"{name} is already in that subject"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(source), target)
+        retriever.build_index(student_id)
     return True, f"Moved {name}"
 
 
 def delete_subject(student_id, subject_id):
-    shutil.rmtree(ingest.subject_dir(student_id, subject_id), ignore_errors=True)
-    db.delete_subject(student_id, subject_id)
-    retriever.build_index(student_id)
+    with retriever.changing:
+        if not db.delete_subject(student_id, subject_id):
+            return False
+        shutil.rmtree(ingest.subject_dir(student_id, subject_id), ignore_errors=True)
+        retriever.build_index(student_id)
+    return True
 
 
 def migrate_legacy():

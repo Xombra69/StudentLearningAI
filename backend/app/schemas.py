@@ -51,7 +51,153 @@ class ScheduleBuild(Request):
     start_time: time = time(18, 0)
 
 
+class MoveFile(Request):
+    to_subject_id: RecordId
+
+
+class PastedNotes(Request):
+    title: Title
+    text: str = Field(min_length=1, max_length=200_000)
+
+
+class NextActivity(Request):
+    minutes: int = Field(30, ge=5, le=240)
+
+
+class TopicsRequest(Request):
+    count: int = Field(8, ge=4, le=15)
+
+
+class NotesRequest(Request):
+    """Leave files empty to use every file of the subject, or of the whole library."""
+    files: list[str] = Field([], max_length=100)
+    topic: str = Field("", max_length=200)
+    subject_id: RecordId | None = None
+
+
+class NoteCreate(Request):
+    title: Title
+    content: str = Field(min_length=1, max_length=200_000)
+
+
+class Highlight(Request):
+    """Marks the characters from start up to end in the note as shown on the page."""
+    start: int = Field(ge=0, le=1_000_000)
+    end: int = Field(ge=1, le=1_000_000)
+    style: Literal["yellow", "green", "pink", "underline"]
+
+
+class Highlights(Request):
+    highlights: list[Highlight] = Field(max_length=2000)
+
+
+class ChatQuestion(Request):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
+                                               max_length=2000)]
+    detailed: bool = True
+    subject_id: RecordId | None = None
+
+
+class QuizRequest(Request):
+    topic: Title
+    count: Literal[5, 10, 15] = 5
+    subject_id: RecordId | None = None
+
+
+class QuizAnswers(Request):
+    answers: list[str | None] = Field(max_length=50)
+
+
 # ---- Responses ----
+
+class Job(BaseModel):
+    """result depends on kind: notes, quiz, chat, topics, schedule, next-activity or files."""
+    id: str
+    kind: str
+    status: Literal["waiting", "running", "finished", "failed"]
+    step: int | None
+    steps: int | None
+    error: str | None = Field(description="Set when failed. Safe to show.")
+    result: dict | None
+
+
+class LibraryFile(BaseModel):
+    name: str
+    kind: Literal["pdf", "docx", "txt", "md"]
+    size: int
+    subject_id: int
+
+
+class Advice(BaseModel):
+    action: Literal["Practice", "Revision", "Explanation", "Progression"]
+    topic: str | None
+    reason: str
+    source: str | None
+
+
+class NoteSummary(BaseModel):
+    id: int
+    title: str
+    created_at: str = Field(description="UTC")
+
+
+class Note(NoteSummary):
+    content: str
+    highlights: list[Highlight]
+
+
+class ChatMessage(BaseModel):
+    id: int
+    role: Literal["user", "assistant"]
+    message: str
+    created_at: str = Field(description="UTC")
+
+
+class QuizQuestion(BaseModel):
+    question: str
+    options: list[str]
+
+
+class ReviewedQuestion(QuizQuestion):
+    answer: str
+    explanation: str
+    given: str | None
+    correct: bool
+
+
+class QuizReview(BaseModel):
+    score: int
+    total: int
+    percent: int
+    verdict: str
+    questions: list[ReviewedQuestion]
+
+
+class Quiz(BaseModel):
+    id: str
+    topic: str
+    subject_id: int | None
+    asked: int = Field(description="Questions asked for. Fewer may have been made")
+    submitted: bool
+    questions: list[QuizQuestion]
+    review: QuizReview | None
+
+
+class UnfinishedQuiz(BaseModel):
+    id: str
+    topic: str
+    subject_id: int | None
+    questions: int
+    created_at: datetime
+
+
+class QuizResult(BaseModel):
+    topic: str
+    subject_id: int | None
+    score: int
+    total: int
+    taken_at: str = Field(description="UTC")
+
 
 class Health(BaseModel):
     status: Literal["ok"]
@@ -139,21 +285,12 @@ class Session(BaseModel):
     task_id: int
     title: str
     topic: str | None
+    study_topic: str = Field(description="What to write notes or a quiz about")
     subject_id: int | None
     start_time: datetime
     minutes: int
     state: Literal["done", "missed", "planned"]
     completed_at: datetime | None
-
-
-class Unscheduled(BaseModel):
-    title: str
-    minutes: int
-
-
-class ScheduleResult(BaseModel):
-    sessions: list[Session]
-    unscheduled: list[Unscheduled]
 
 
 class Attempt(BaseModel):

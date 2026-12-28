@@ -5,9 +5,8 @@ from fastapi import APIRouter, Response
 from app.core.errors import NotFound, RuleError
 from app.core.identity import Student
 from app.database import db
-from app.schemas import (RecordId, ScheduleBuild, ScheduleResult, Session, Task,
-                         TaskCreate)
-from app.services import planner
+from app.schemas import (Job, RecordId, ScheduleBuild, Session, Task, TaskCreate)
+from app.services import jobs, planner
 from app.utils import clock
 
 router = APIRouter(tags=["Planner"])
@@ -15,7 +14,8 @@ router = APIRouter(tags=["Planner"])
 
 def with_state(sessions):
     now = clock.now()
-    return [{**s, "state": planner.session_state(s, now)} for s in sessions]
+    return [{**s, "state": planner.session_state(s, now),
+             "study_topic": planner.study_topic(s)} for s in sessions]
 
 
 def as_task(task):
@@ -61,16 +61,15 @@ def finish_session(student: Student, session_id: RecordId):
     return Response(status_code=204)
 
 
-@router.put("/schedule", response_model=ScheduleResult)
+@router.put("/schedule", response_model=Job, status_code=202)
 def build_schedule(student: Student, build: ScheduleBuild):
     """Plan the chosen tasks. Tasks left out keep their sessions.
 
     A task without topics asks Gemini for them. If that fails, plain part names are used."""
-    chosen = set(build.task_ids)
-    if not chosen <= {t["id"] for t in db.get_tasks(student["id"])}:
+    tasks = {t["id"]: t for t in db.get_tasks(student["id"])}
+    if not set(build.task_ids) <= set(tasks):
         raise NotFound("Task")
-    unscheduled = planner.build_schedule(student["id"], chosen, build.start_time)
-    sessions = [s for s in with_state(db.get_sessions(student["id"]))
-                if s["task_id"] in chosen and s["state"] != "done"]
-    return {"sessions": sessions,
-            "unscheduled": [{"title": t, "minutes": m} for t, m in unscheduled.items()]}
+    needs_topics = any(not tasks[i]["topics"] for i in build.task_ids)
+    return jobs.create(student["id"], "schedule", {
+        "task_ids": build.task_ids, "start_time": build.start_time.isoformat()},
+        uses_ai=needs_topics)

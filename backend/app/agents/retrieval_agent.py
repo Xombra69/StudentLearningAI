@@ -15,7 +15,6 @@ PASSAGES = {True: 8, False: 4}
 
 
 def answer(student_id, question, detailed=True, subject_id=None):
-    print("Searching your notes...", flush=True)
     passages = retriever.search(student_id, question, top_k=PASSAGES[detailed],
                                 subject_id=subject_id)
     if not passages:
