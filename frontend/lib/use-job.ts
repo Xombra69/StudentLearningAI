@@ -24,6 +24,10 @@ export function useJob<Result>(kind: string, about = "") {
     setError("");
   }, [key]);
 
+  /** Keep showing the result now, but not after a refresh. */
+  const forget = useCallback(() => sessionStorage.removeItem(key), [key]);
+
+  /** Returns whether the backend accepted the job. */
   const start = useCallback(
     async (path: string, body?: unknown, method = "POST") => {
       clear();
@@ -34,6 +38,8 @@ export function useJob<Result>(kind: string, about = "") {
         sessionStorage.setItem(key, created.id);
         setJob(created);
         setId(created.id);
+        setStarting(false);
+        return true;
       } catch (problem) {
         // Without an answer (also when the page is being refreshed) the job may have started
         const refused = problem instanceof ApiError && problem.status > 0;
@@ -41,6 +47,7 @@ export function useJob<Result>(kind: string, about = "") {
         setError(explain(problem));
       }
       setStarting(false);
+      return false;
     },
     [clear, key, request],
   );
@@ -100,7 +107,11 @@ export function useJob<Result>(kind: string, about = "") {
   return {
     start,
     clear,
+    forget,
     working,
+    starting,
+    step: job?.step ?? null,
+    steps: job?.steps ?? null,
     error,
     waiting: job?.status === "waiting",
     result: !error && job?.status === "finished" ? job.result : null,

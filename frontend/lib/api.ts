@@ -119,4 +119,6 @@ export type PlanResult = {
   messages: { kind: "success" | "info" | "warning"; text: string }[];
 };
 
+export type FilesAdded = { files: { name: string; added: boolean; message: string }[] };
+
 export type LibraryFile = { name: string; kind: string; size: number; subject_id: number };

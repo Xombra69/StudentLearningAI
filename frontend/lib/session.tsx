@@ -17,6 +17,8 @@ import { auth } from "./firebase";
 type Request = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 type Session = { account: Account; request: Request };
 
+const UPLOAD_LIMIT = 10 * 60_000; // milliseconds
+
 const SessionContext = createContext<Session | null>(null);
 
 /** The signed-in person, and a way to ask the backend something as them. */
@@ -35,6 +37,10 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   const user = auth().currentUser;
   if (!user) throw new ApiError(401, "Sign in again");
   try {
+    if (body instanceof FormData) {
+      // Files on a slow connection need longer. The browser adds the right headers itself
+      return await api<T>(user, path, { method, body, signal: AbortSignal.timeout(UPLOAD_LIMIT) });
+    }
     return await api<T>(user, path, {
       method,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },

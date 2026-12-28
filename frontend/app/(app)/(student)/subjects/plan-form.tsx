@@ -95,7 +95,8 @@ export default function PlanForm({ subject, hasFiles, onPlanned }: Props) {
       </div>
       {!hasFiles && (
         <p className={ui.small}>
-          This subject has no files to read yet, so type your own topics below.
+          This subject has no files to read yet. Add some on the Library page, or type your own topics
+          below.
         </p>
       )}
       <p role="alert" className={ui.problem}>

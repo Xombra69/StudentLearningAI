@@ -15,6 +15,7 @@ const SLOW = 5_000; // milliseconds before we explain the wait
 const STUDENT_PAGES = [
   { href: "/today", name: "Today" },
   { href: "/subjects", name: "Subjects" },
+  { href: "/library", name: "Library" },
 ];
 
 function Loading() {
