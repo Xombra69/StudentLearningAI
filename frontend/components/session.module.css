@@ -38,9 +38,16 @@
   font-weight: 600;
 }
 
+.right {
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-left: auto;
+}
+
 .signOut {
   min-height: 2.5rem;
-  margin-left: auto;
   padding: 0 1rem;
   border: 1px solid var(--field);
   border-radius: 8px;

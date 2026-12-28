@@ -17,6 +17,9 @@ import { auth } from "./firebase";
 type Request = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 type Session = { account: Account; request: Request };
 
+/** Sent after something was changed, so that the reminders can follow. */
+export const CHANGED = "records-changed";
+
 const UPLOAD_LIMIT = 10 * 60_000; // milliseconds
 
 const SessionContext = createContext<Session | null>(null);
@@ -41,11 +44,13 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
       // Files on a slow connection need longer. The browser adds the right headers itself
       return await api<T>(user, path, { method, body, signal: AbortSignal.timeout(UPLOAD_LIMIT) });
     }
-    return await api<T>(user, path, {
+    const answer = await api<T>(user, path, {
       method,
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (method !== "GET") window.dispatchEvent(new Event(CHANGED));
+    return answer;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) await signOut(auth());
     throw error;

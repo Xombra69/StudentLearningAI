@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { auth } from "@/lib/firebase";
 import { SessionProvider, useAccount } from "@/lib/session";
 import ProfileLink from "./profile-link";
+import Reminders from "./reminders";
 import { Problem } from "./ui";
 import styles from "./session.module.css";
 
@@ -66,9 +67,16 @@ export default function Session({ children }: { children: ReactNode }) {
             </SessionProvider>
           </nav>
         )}
-        <button type="button" onClick={() => signOut(auth())} className={styles.signOut}>
-          Sign out
-        </button>
+        <div className={styles.right}>
+          {account?.role === "student" && (
+            <SessionProvider account={account}>
+              <Reminders path={path} />
+            </SessionProvider>
+          )}
+          <button type="button" onClick={() => signOut(auth())} className={styles.signOut}>
+            Sign out
+          </button>
+        </div>
       </header>
       <main aria-busy={view.kind === "loading"}>
         {view.kind === "loading" && <Loading />}

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type Job } from "./api";
-import { explain, useSession } from "./session";
+import { CHANGED, explain, useSession } from "./session";
 
 const MAX_LOST = 10; // failed checks in a row before giving up
 const ASKED = "asked"; // stored until the backend has given the job a number
@@ -76,7 +76,10 @@ export function useJob<Result>(kind: string, about = "") {
         if (stopped) return;
         lost = 0;
         setJob(latest);
-        if (latest.status === "finished") return;
+        if (latest.status === "finished") {
+          window.dispatchEvent(new Event(CHANGED));
+          return;
+        }
         if (latest.status === "failed") {
           sessionStorage.removeItem(key);
           setError(latest.error ?? "This could not be finished. Try again.");
