@@ -39,6 +39,7 @@ def _prepare(admin, address, name):
 def start():
     """Point this process at its own empty test database. Never at a real one."""
     os.environ["DATABASE_URL"] = os.environ["APP_DATABASE_URL"] = ""
+    os.environ["SUPABASE_SECRET_KEY"] = ""      # files stay on this computer too
     FOLDER.parent.mkdir(exist_ok=True)
     server = pgserver.get_server(FOLDER)
     base = re.sub(r"^postgresql://postgres:@", "postgresql://postgres:local@", server.get_uri())

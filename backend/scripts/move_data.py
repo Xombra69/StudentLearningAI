@@ -5,7 +5,7 @@ rules, and compared with the original. The Streamlit app's own code works out th
 numbers and the API's code the new ones. If anything differs, nothing is saved.
 Use --replace to throw away the previous rehearsal and move the data again.
 
-The uploaded files are copied to the API's file storage, which is on this computer."""
+The uploaded files are copied to the API's file storage: see app/storage.py."""
 import json
 import sqlite3
 import sys
@@ -432,10 +432,10 @@ def main(source=SOURCE, replace=False):
                 conn.commit()
             except BaseException:
                 for f in files:
-                    storage.delete(f["storage_path"])
+                    storage.discard(f["storage_path"])
                 raise
     for path in old_paths:
-        storage.delete(path)
+        storage.discard(path)
     print("\nEverything matches. The copy is saved in the test database.")
     for number, new_id in enumerate(ids["students"].values(), start=1):
         print(f"To act as profile {number} in the API, use student ID {new_id}.")

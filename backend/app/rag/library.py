@@ -72,7 +72,7 @@ def add_file(student_id, subject_id, name, data):
     try:
         db.add_document(student_id, subject_id, name, kind, len(data), path, chunks)
     except BaseException as error:
-        storage.delete(path)
+        storage.discard(path)
         if isinstance(error, UniqueViolation):      # added by another request meanwhile
             return False, f"{name} is already in this subject"
         raise
@@ -82,7 +82,7 @@ def add_file(student_id, subject_id, name, data):
 def remove_file(student_id, subject_id, name):
     document = _find(student_id, subject_id, name)
     if document and db.delete_document(student_id, document["id"]):
-        storage.delete(document["storage_path"])
+        storage.discard(document["storage_path"])
 
 
 def move_file(student_id, from_id, to_id, name):
@@ -104,5 +104,5 @@ def delete_subject(student_id, subject_id):
     if not db.delete_subject(student_id, subject_id):
         return False
     for document in documents:
-        storage.delete(document["storage_path"])
+        storage.discard(document["storage_path"])
     return True

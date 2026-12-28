@@ -30,6 +30,14 @@ The second copies the Streamlit app's data, which is only read. It shows old and
 by side, saves nothing if anything differs, and prints the student IDs to use. Add `--replace` to
 throw away the test copy and start again from the real data.
 
+Uploaded files stay in `backend/data/files` until you add the project's secret key to
+`backend/.env` as `SUPABASE_SECRET_KEY`. Then create the private bucket and move the files:
+
+```
+.venv\Scripts\python scripts\setup_storage.py
+.venv\Scripts\python scripts\move_data.py --replace
+```
+
 ## Run
 
 ```
@@ -64,7 +72,7 @@ project, which takes about two minutes and saves nothing there:
 | `app/services`, `app/agents`, `app/coordinator` | The rules and agents, copied from the Streamlit app |
 | `app/rag` | Library files and search |
 | `app/database` | Queries and connections |
-| `app/storage.py` | Where uploaded files are kept: for now `backend/data/files` |
+| `app/storage.py` | Where uploaded files are kept: a private Supabase bucket, or `backend/data/files` without a key |
 | `migrations` | Tables and security rules. Never edit one that has already run. Add a new one |
 | `app/core` | Who is asking, and safe errors |
 | `app/schemas.py` | What requests must contain and what answers look like |
@@ -92,8 +100,7 @@ highlights, chat, quizzes and progress.
 
 ## Not built yet
 
-Private file storage on Supabase, real sign-in (step 6), and faculty and administrator features
-(step 7).
+Real sign-in (step 6), and faculty and administrator features (step 7).
 
 ## Memory
 
