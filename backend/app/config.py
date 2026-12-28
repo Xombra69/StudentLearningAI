@@ -1,0 +1,17 @@
+"""Settings, read from backend/.env or from the server's environment."""
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parents[1]      # the backend folder
+load_dotenv(BASE_DIR / ".env")
+
+DB_PATH = BASE_DIR / "data" / "student_learning.db"
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+
+# Must be exactly "local" until real sign-in exists (step 6)
+APP_ENV = os.getenv("APP_ENV", "")
+WEB_ORIGINS = [o.strip() for o in os.getenv("WEB_ORIGINS", "http://localhost:3000").split(",")
+               if o.strip()]

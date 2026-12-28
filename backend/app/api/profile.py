@@ -1,0 +1,34 @@
+from fastapi import APIRouter
+
+from app.core.identity import Student
+from app.database import db
+from app.schemas import Profile, ProfileUpdate, Today
+from app.services import planner, profiles, progress
+
+router = APIRouter(tags=["Profile and today"])
+
+
+def as_profile(student):
+    return {**student, "avatar": profiles.avatar_of(student),
+            "daily_limit": profiles.daily_limit(student)}
+
+
+@router.get("/me", response_model=Profile)
+def read_profile(student: Student):
+    return as_profile(student)
+
+
+@router.patch("/me", response_model=Profile)
+def change_profile(student: Student, change: ProfileUpdate):
+    if change.daily_limit is not None:
+        db.set_daily_limit(student["id"], change.daily_limit)
+    if change.avatar is not None:
+        db.set_avatar(student["id"], change.avatar)
+    return as_profile(db.get_student(student["id"]))
+
+
+@router.get("/today", response_model=Today)
+def today(student: Student):
+    """Today's numbers and reminders."""
+    return {**progress.today_stats(student["id"]),
+            "reminders": planner.reminders(student["id"])}

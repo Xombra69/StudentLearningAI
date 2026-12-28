@@ -1,0 +1,66 @@
+"""Starts the API. Run from the backend folder:
+
+    .venv\\Scripts\\python -m uvicorn app.main:app --reload
+"""
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
+
+from app import config
+from app.api import planner, profile, progress, subjects
+from app.core.errors import NotFound, RuleError
+from app.core.identity import check_safe_to_start
+from app.database import db
+from app.schemas import Health
+
+log = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    check_safe_to_start()
+    if not db.DB_PATH.exists():
+        raise RuntimeError("No database yet. Run: python scripts/copy_data.py")
+    db.init_db()
+    yield
+
+
+app = FastAPI(
+    title="Student Learning API", version="0.1.0", lifespan=lifespan,
+    description="Runs on your own computer with a copy of the data. Click **Authorize** "
+                "and enter a student ID to try the requests. Times are India time.")
+app.add_middleware(CORSMiddleware, allow_origins=config.WEB_ORIGINS,
+                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                   allow_headers=["Content-Type", "X-Test-Student"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+
+
+@app.exception_handler(RuleError)
+def rule_broken(request: Request, error: RuleError):
+    return JSONResponse({"detail": str(error)}, status_code=409)
+
+
+@app.exception_handler(NotFound)
+def not_found(request: Request, error: NotFound):
+    return JSONResponse({"detail": str(error)}, status_code=404)
+
+
+@app.exception_handler(Exception)
+def unexpected(request: Request, error: Exception):
+    # The details are printed in the terminal by the server, never sent to the browser
+    log.error("%s %s failed: %s", request.method, request.url.path, type(error).__name__)
+    return JSONResponse({"detail": "Something went wrong. Try again."}, status_code=500)
+
+
+@app.get("/health", response_model=Health, tags=["Health"])
+def health():
+    db.list_students()
+    return {"status": "ok", "database": "ok"}
+
+
+for part in (profile, subjects, planner, progress):
+    app.include_router(part.router)
