@@ -1,0 +1,193 @@
+"""People, marks, class quizzes, jobs and search."""
+import pytest
+from psycopg import errors
+
+from checks import OFFICIAL, PRIVATE, counts, refused
+
+
+# ---- People ----
+
+@pytest.mark.parametrize("who, expected", [
+    ("admin", {"admin", "teacher", "teacher2", "s1", "s2"}), ("teacher", {"teacher", "s1"}),
+    ("s1", {"s1"}), ("b_admin", {"b_admin", "b_teacher", "b_student"}), (None, set())])
+def test_who_sees_which_people(acting, w, who, expected):
+    with acting(who and getattr(w, who)) as q:
+        assert {r["name"] for r in q("SELECT name FROM app.users")} == expected
+
+
+def test_a_deactivated_user_is_nobody(acting, root, w):
+    root("UPDATE app.users SET active = false WHERE id = %s", (w.s1,))
+    with acting(w.s1) as q:
+        assert set(counts(q, PRIVATE + OFFICIAL + ["users"]).values()) == {0}
+        assert q("SELECT * FROM app.sign_in(%s)", (f"test-s1-{w.run}",)).fetchall() == []
+
+
+@pytest.mark.parametrize("who", ["s1", "teacher"])
+def test_nobody_can_give_themselves_a_role(acting, w, who):
+    with acting(getattr(w, who)) as q:
+        assert q("UPDATE app.users SET role = 'admin'").rowcount == 0
+
+
+def test_an_administrator_stays_inside_their_institution(acting, w):
+    with acting(w.admin) as q:
+        assert q("UPDATE app.users SET name = 'x' WHERE institution_id = %s", (w.b,)).rowcount == 0
+    refused(acting, w.admin, errors.InsufficientPrivilege,
+            "INSERT INTO app.users (institution_id, email, name, role) "
+            "VALUES (%s, %s, 'x', 'admin')", (w.b, f"x-{w.run}@test.invalid"))
+    refused(acting, w.admin, errors.CheckViolation,
+            "UPDATE app.users SET institution_id = %s WHERE id = %s", (w.b, w.s1))
+    refused(acting, w.admin, errors.ForeignKeyViolation,
+            "INSERT INTO app.enrolments (institution_id, course_id, student_id) "
+            "VALUES (%s, %s, %s)", (w.a, w.c1, w.b_student))
+
+
+def test_the_last_administrator_and_used_roles_are_protected(acting, w):
+    refused(acting, w.admin, errors.CheckViolation,
+            "UPDATE app.users SET active = false WHERE id = %s", (w.admin,))
+    refused(acting, w.admin, errors.CheckViolation,
+            "UPDATE app.users SET role = 'admin' WHERE id = %s", (w.s1,))
+    refused(acting, w.admin, errors.InsufficientPrivilege,
+            "DELETE FROM app.users WHERE id = %s", (w.s2,))
+
+
+def test_students_change_only_their_look_and_limit(acting, w):
+    with acting(w.s1) as q:
+        assert q("UPDATE app.student_profiles SET avatar = 'owl', daily_limit = 60").rowcount == 1
+    refused(acting, w.s1, errors.InsufficientPrivilege,
+            "UPDATE app.student_profiles SET roll_number = '1'")
+
+
+# ---- Marks and courses ----
+
+def test_students_see_only_published_marks_of_their_own(acting, w):
+    with acting(w.s1) as q:
+        assert [r["id"] for r in q("SELECT id FROM app.exam_marks")] == [w.mark]
+        assert counts(q, ["assignment_submissions", "announcements", "exams"]) == {
+            "assignment_submissions": 0, "announcements": 1, "exams": 2}
+
+
+@pytest.mark.parametrize("who", ["s2", "teacher2", "b_admin", "b_teacher", "b_student"])
+def test_people_outside_the_course_see_none_of_it(acting, w, who):
+    with acting(getattr(w, who)) as q:
+        assert set(counts(q, OFFICIAL).values()) == {0}
+
+
+@pytest.mark.parametrize("who, rows", [("teacher", 1), ("teacher2", 0), ("admin", 0), ("s1", 0),
+                                       ("b_teacher", 0)])
+def test_only_the_courses_faculty_change_marks(acting, w, who, rows):
+    with acting(getattr(w, who)) as q:
+        assert q("UPDATE app.exam_marks SET marks = 41 WHERE id = %s", (w.mark,)).rowcount == rows
+
+
+def test_marks_are_checked(acting, w):
+    refused(acting, w.teacher, errors.CheckViolation,
+            "UPDATE app.exam_marks SET marks = 51 WHERE id = %s", (w.mark,))
+    refused(acting, w.teacher, errors.CheckViolation,
+            "UPDATE app.exams SET max_marks = 39 WHERE id = %s", (w.exam,))
+    refused(acting, w.teacher, errors.CheckViolation,
+            "UPDATE app.exam_marks SET absent = true WHERE id = %s", (w.mark,))
+    refused(acting, w.teacher, errors.ForeignKeyViolation,
+            "INSERT INTO app.exam_marks (institution_id, exam_id, course_id, student_id, marks, "
+            "entered_by) VALUES (%s, %s, %s, %s, 1, %s)", (w.a, w.exam, w.c1, w.s2, w.teacher))
+
+
+@pytest.mark.parametrize("sql", [
+    "INSERT INTO app.exam_marks (institution_id, exam_id, course_id, student_id, marks, entered_by) "
+    "VALUES (%(a)s, %(exam)s, %(c1)s, %(s3)s, 1, %(teacher2)s)",
+    "INSERT INTO app.announcements (institution_id, course_id, author_id, title, body) "
+    "VALUES (%(a)s, %(c1)s, %(teacher2)s, 'x', 'x')",
+    "INSERT INTO app.assignments (institution_id, course_id, created_by, title, due_at) "
+    "VALUES (%(a)s, %(c1)s, %(teacher2)s, 'x', now())",
+    "INSERT INTO app.quizzes (institution_id, kind, owner_id, course_id, topic, asked, status) "
+    "VALUES (%(a)s, 'class', %(teacher2)s, %(c1)s, 'x', 1, 'draft')"])
+def test_faculty_cannot_sign_as_someone_else(acting, root, w, sql):
+    s3 = w.add("users", institution_id=w.a, role="student", name="s3", email=f"s3-{w.run}@test.invalid")
+    w.add("student_profiles", user_id=s3, institution_id=w.a)
+    w.add("enrolments", institution_id=w.a, course_id=w.c1, student_id=s3)
+    refused(acting, w.teacher, errors.InsufficientPrivilege, sql, {**vars(w), "s3": s3, "add": None})
+
+
+def test_a_colleagues_edit_keeps_the_first_name(acting, root, w):
+    w.add("course_faculty", institution_id=w.a, course_id=w.c1, faculty_id=w.teacher2)
+    with acting(w.teacher2) as q:
+        assert q("UPDATE app.exam_marks SET marks = 42 WHERE id = %s", (w.mark,)).rowcount == 1
+    refused(acting, w.teacher2, errors.InsufficientPrivilege,
+            "UPDATE app.exam_marks SET entered_by = %s WHERE id = %s", (w.s1, w.mark))
+
+
+def test_mark_changes_are_recorded_and_cannot_be_altered(acting, w):
+    with acting(w.teacher) as q:
+        q("UPDATE app.exam_marks SET marks = 45 WHERE id = %s", (w.mark,))
+        assert counts(q, ["audit_logs"]) == {"audit_logs": 0}       # faculty cannot read it
+    with acting(w.admin) as q:
+        row = q("SELECT * FROM app.audit_logs WHERE record = 'exam_marks' AND record_id = %s "
+                "ORDER BY id DESC LIMIT 1", (w.mark,)).fetchone()
+        assert (row["actor_id"], row["action"]) == (w.teacher, "update")
+        assert (row["old_values"]["marks"], row["new_values"]["marks"]) == (40, 45)
+    for sql in ("DELETE FROM app.audit_logs", "UPDATE app.audit_logs SET actor_id = NULL"):
+        refused(acting, w.admin, errors.InsufficientPrivilege, sql)
+    with acting(w.b_admin) as q:
+        assert counts(q, ["audit_logs"])["audit_logs"] > 0
+        assert all(r["institution_id"] == w.b for r in q("SELECT institution_id FROM app.audit_logs"))
+
+
+# ---- Quizzes ----
+
+@pytest.mark.parametrize("who, quizzes, keys", [
+    ("s1", {"practice", "open"}, 1), ("s2", set(), 0), ("teacher", {"open", "draft"}, 2),
+    ("teacher2", set(), 0), ("admin", {"open", "draft"}, 2), ("b_admin", set(), 0)])
+def test_who_sees_quizzes_and_answers(acting, w, who, quizzes, keys):
+    with acting(getattr(w, who)) as q:
+        seen = {r["id"] for r in q("SELECT id FROM app.quizzes")}
+        assert seen == {getattr(w, name) for name in quizzes}
+        assert counts(q, ["quiz_questions", "quiz_answer_keys"]) == {
+            "quiz_questions": len(quizzes), "quiz_answer_keys": keys}
+
+
+def test_class_answers_appear_after_handing_in_and_release(acting, root, w):
+    def keys():
+        with acting(w.s1) as q:
+            return counts(q, ["quiz_answer_keys"])["quiz_answer_keys"]
+
+    root("UPDATE app.quizzes SET results_released = true WHERE id = %s", (w.open,))
+    assert keys() == 1                                  # only their practice quiz
+    w.add("quiz_attempts", institution_id=w.a, quiz_id=w.open, student_id=w.s1, score=1, total=1)
+    assert keys() == 2
+    root("UPDATE app.quizzes SET results_released = false WHERE id = %s", (w.open,))
+    assert keys() == 1
+
+
+def test_a_closed_time_window_hides_questions(acting, root, w):
+    root("UPDATE app.quizzes SET opens_at = now() + interval '1 day' WHERE id = %s", (w.open,))
+    with acting(w.s1) as q:
+        assert counts(q, ["quiz_questions"]) == {"quiz_questions": 1}
+
+
+def test_students_cannot_write_a_class_result_or_a_second_attempt(acting, w):
+    sql = ("INSERT INTO app.quiz_attempts (institution_id, quiz_id, student_id, score, total) "
+           "VALUES (%s, %s, %s, 1, 1)")
+    refused(acting, w.s1, errors.InsufficientPrivilege, sql, (w.a, w.open, w.s1))
+    refused(acting, w.s1, errors.UniqueViolation, sql, (w.a, w.practice, w.s1))
+
+
+# ---- Background jobs and search ----
+
+def test_the_worker_takes_each_job_once(acting, w):
+    with acting(None) as q:
+        assert q("SELECT user_id FROM app.take_next_job()").fetchone()["user_id"] == w.s1
+        assert q("SELECT * FROM app.take_next_job()").fetchall() == []
+
+
+def test_one_active_job_per_user(acting, w):
+    refused(acting, w.s1, errors.UniqueViolation,
+            "INSERT INTO app.jobs (institution_id, user_id, kind, params, uses_ai) "
+            "VALUES (%s, %s, 'chat', '{}', true)", (w.a, w.s1))
+
+
+def test_vector_search_returns_only_own_passages(acting, w):
+    sql = "SELECT content FROM app.document_chunks ORDER BY embedding <=> %s::extensions.vector LIMIT 5"
+    vector = "[" + ",".join(["0.2"] * 384) + "]"
+    with acting(w.s1) as q:
+        assert [r["content"] for r in q(sql, (vector,))] == ["x"]
+    with acting(w.s2) as q:
+        assert q(sql, (vector,)).fetchall() == []

@@ -67,9 +67,30 @@ Everything the Streamlit app does except creating profiles, which will become ac
 an administrator: today, next activity, subjects, exam plans, planner, library, notes with
 highlights, chat, quizzes and progress.
 
+## PostgreSQL (being prepared)
+
+The API still uses SQLite. The PostgreSQL tables and their security rules are ready in
+`migrations/`. `backend/.env` needs `DATABASE_URL`, the Session pooler address of a **test**
+Supabase project. Then create or update the tables with:
+
+```
+.venv\Scripts\python scripts\setup_database.py
+```
+
+This also creates a restricted login for the API and saves it as `APP_DATABASE_URL`. Only that
+one will go on the server. `DATABASE_URL` can change everything, so it stays on this computer.
+
+Check the security rules (about a minute, and nothing is saved in the database):
+
+```
+.venv\Scripts\python -m pytest tests_db
+```
+
+Never edit a migration that has already run. Add a new one.
+
 ## Not built yet
 
-PostgreSQL (step 5), real sign-in (step 6), and faculty and administrator features (step 7).
+Moving the data and the API to PostgreSQL (steps 5b onwards), real sign-in (step 6), and faculty and administrator features (step 7).
 
 ## Memory
 
