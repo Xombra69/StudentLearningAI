@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
-import type { LibraryFile, QuizResult, Subject, UnfinishedQuiz } from "@/lib/api";
+import type { LibraryFile, MyCourse, QuizResult, Subject, UnfinishedQuiz } from "@/lib/api";
 import { dayAndTime, fromUtc, plural } from "@/lib/dates";
 import { useLoad } from "@/lib/use-load";
 import NewQuiz from "./new-quiz";
@@ -15,6 +15,41 @@ import TakeQuiz from "./take-quiz";
 const SHOWN = 10;
 
 type Names = Map<number, string>;
+
+/** Official quizzes of the student's courses that are not handed in yet. */
+function ClassQuizzes({ courses }: { courses: MyCourse[] }) {
+  const waiting = courses.flatMap((course) =>
+    (course.quizzes ?? [])
+      .filter((quiz) => !quiz.handed_in_at && (quiz.state === "open" || quiz.state === "scheduled"))
+      .map((quiz) => ({ ...quiz, course: course.name })),
+  );
+  if (waiting.length === 0) return null;
+  return (
+    <section className={ui.card} aria-label="Class quizzes">
+      <h2>Class quizzes</h2>
+      <p className={ui.small}>From your faculty. You can hand in each one only once.</p>
+      <ul className={styles.list}>
+        {waiting.map((quiz) => (
+          <li key={quiz.id}>
+            <div className={styles.what}>
+              <strong>{quiz.topic}</strong>
+              <p className={ui.small}>
+                {quiz.course}
+                {quiz.state === "scheduled" && quiz.opens_at && `. Opens ${dayAndTime(quiz.opens_at)}`}
+                {quiz.closes_at && `. Closes ${dayAndTime(quiz.closes_at)}`}
+              </p>
+            </div>
+            {quiz.state === "open" && (
+              <Link href={`/class-quiz?id=${quiz.id}`} aria-label={`Take the class quiz on ${quiz.topic}`}>
+                Take quiz
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function Unfinished({ quizzes, names }: { quizzes: UnfinishedQuiz[]; names: Names }) {
   if (quizzes.length === 0) return null;
@@ -85,25 +120,28 @@ function Overview({ topic, subjectId }: { topic: string; subjectId: number | nul
   const unfinished = useLoad<UnfinishedQuiz[]>("/quizzes/unfinished");
   const history = useLoad<QuizResult[]>("/quizzes/history");
   const files = useLoad<LibraryFile[]>("/files");
+  const courses = useLoad<MyCourse[]>("/my-courses");
   const names: Names = new Map(subjects.data?.map((subject) => [subject.id, subject.name]));
-  const error = subjects.error || unfinished.error || history.error || files.error;
+  const error = subjects.error || unfinished.error || history.error || files.error || courses.error;
 
   function reload() {
     subjects.reload();
     unfinished.reload();
     history.reload();
     files.reload();
+    courses.reload();
   }
 
   return (
     <>
       <h1 className={ui.title}>Quiz</h1>
       <p className={ui.lead}>
-        Questions are written only from your <Link href="/library">library</Link>, and ones you
+        Practice questions are written only from your <Link href="/library">library</Link>, and ones you
         have already had on a topic are not repeated.
       </p>
-      {subjects.data && unfinished.data && history.data && files.data ? (
+      {subjects.data && unfinished.data && history.data && files.data && courses.data ? (
         <>
+          <ClassQuizzes courses={courses.data} />
           <NewQuiz
             key={`${subjectId}/${topic}`}
             subjects={subjects.data}

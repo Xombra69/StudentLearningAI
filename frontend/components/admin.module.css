@@ -65,7 +65,8 @@
   padding: 0.75rem 0 0.5rem;
 }
 
-.edit > form {
+.edit > form,
+.edit > details {
   width: 100%;
 }
 

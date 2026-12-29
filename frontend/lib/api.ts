@@ -307,7 +307,44 @@ export type TaughtCourse = CourseName & {
   students: number;
   exams: TaughtExam[];
   assignments: TaughtAssignment[];
+  quizzes?: TaughtQuizSummary[]; // see questions_asked
   support: { id: number; name: string; roll_number: string | null; reasons: string[] }[];
+};
+
+export type ClassQuizName = {
+  id: string;
+  topic: string;
+  state: "draft" | "scheduled" | "open" | "closed" | "released";
+  opens_at: string | null;
+  closes_at: string | null;
+};
+
+export type TaughtQuizSummary = ClassQuizName & { questions: number; handed_in: number };
+
+export type TaughtQuiz = ClassQuizName & {
+  questions: {
+    question: string;
+    options: string[];
+    answer: string;
+    explanation: string;
+    right: number;
+  }[];
+  students: {
+    id: number;
+    name: string;
+    roll_number: string | null;
+    score: number | null;
+    handed_in_at: string | null;
+  }[];
+};
+
+export type ClassQuiz = ClassQuizName &
+  Pick<Quiz, "questions" | "review"> & { course: string; handed_in_at: string | null };
+
+export type MyClassQuiz = ClassQuizName & {
+  handed_in_at: string | null;
+  score: number | null;
+  total: number | null;
 };
 
 type InRegister = { id: number; name: string; roll_number: string | null; published: boolean };
@@ -331,4 +368,5 @@ export type MyCourse = CourseName & {
     feedback: string;
     published: boolean;
   })[];
+  quizzes?: MyClassQuiz[]; // see questions_asked
 };

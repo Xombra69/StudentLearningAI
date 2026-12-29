@@ -467,23 +467,28 @@ def get_asked_questions(student_id, topic, limit=60):
         "AND lower(topic) = lower(%s) ORDER BY id DESC LIMIT %s", (student_id, topic, limit))]
 
 
+def add_questions(person_id, quiz_id, questions):
+    """The questions of a new quiz, with their correct answers kept apart."""
+    with get_connection(person_id) as conn, conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO app.quiz_questions (institution_id, quiz_id, position, question, "
+            "options) VALUES (app.my_institution(), %s, %s, %s, %s)", [
+                (quiz_id, position, q["question"], json.dumps(q["options"]))
+                for position, q in enumerate(questions, start=1)])
+        cur.executemany(
+            "INSERT INTO app.quiz_answer_keys (institution_id, question_id, answer, explanation) "
+            "SELECT institution_id, id, %s, %s FROM app.quiz_questions "
+            "WHERE quiz_id = %s AND position = %s", [
+                (q["answer"], q["explanation"], quiz_id, position)
+                for position, q in enumerate(questions, start=1)])
+
+
 def add_quiz(student_id, topic, asked, questions, subject_id=None):
     """Save a practice quiz and return its ID."""
     with transaction():
         quiz_id = _add(student_id, "quizzes", kind="practice", owner_id=student_id, topic=topic,
                        subject_id=subject_id, asked=asked, status="open")
-        with get_connection(student_id) as conn, conn.cursor() as cur:
-            cur.executemany(
-                "INSERT INTO app.quiz_questions (institution_id, quiz_id, position, question, "
-                "options) VALUES (app.my_institution(), %s, %s, %s, %s)", [
-                    (quiz_id, position, q["question"], json.dumps(q["options"]))
-                    for position, q in enumerate(questions, start=1)])
-            cur.executemany(
-                "INSERT INTO app.quiz_answer_keys (institution_id, question_id, answer, explanation) "
-                "SELECT institution_id, id, %s, %s FROM app.quiz_questions "
-                "WHERE quiz_id = %s AND position = %s", [
-                    (q["answer"], q["explanation"], quiz_id, position)
-                    for position, q in enumerate(questions, start=1)])
+        add_questions(student_id, quiz_id, questions)
         return quiz_id
 
 

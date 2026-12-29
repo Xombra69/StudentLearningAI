@@ -68,9 +68,9 @@ def current_person(token: Annotated[HTTPAuthorizationCredentials | None, Depends
 Person = Annotated[dict, Depends(current_person)]
 
 
-def needs(role):
+def needs(*roles):
     def check(person: Person) -> dict:
-        if person["role"] != role:
+        if person["role"] not in roles:
             raise HTTPException(403, "You do not have access to this.")
         return person
     return check

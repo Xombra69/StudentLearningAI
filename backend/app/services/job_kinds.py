@@ -8,7 +8,7 @@ from app.coordinator import coordinator
 from app.core.errors import NotFound, RuleError
 from app.database import db
 from app.rag import library
-from app.services import chat, material, planner, quizzes
+from app.services import chat, class_quizzes, material, planner, quizzes
 
 
 def write_notes(student_id, job_id, params, progress):
@@ -83,7 +83,7 @@ def add_files(student_id, job_id, params, progress):
 
 KINDS = {"notes": write_notes, "quiz": write_quiz, "chat": ask_question,
          "topics": suggest_topics, "schedule": build_schedule,
-         "next-activity": next_activity, "files": add_files}
+         "next-activity": next_activity, "files": add_files, "class-quiz": class_quizzes.generate}
 
 
 def run(kind, student_id, job_id, params, progress):

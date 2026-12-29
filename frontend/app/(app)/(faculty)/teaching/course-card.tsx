@@ -9,6 +9,7 @@ import { dateOf, plural } from "@/lib/dates";
 import { useLoad } from "@/lib/use-load";
 import Assignments from "./assignments";
 import MarksForm from "./marks-form";
+import Quizzes from "./quizzes";
 import { Recorded } from "./register";
 
 function Inside({ courseId }: { courseId: number }) {
@@ -49,6 +50,10 @@ function Inside({ courseId }: { courseId: number }) {
 
       <Section title={`Assignments (${course.assignments.length})`}>
         <Assignments course={course} onChange={(changed) => update(() => changed)} onSaved={reload} />
+      </Section>
+
+      <Section keep title={`Class quizzes (${course.quizzes?.length ?? 0})`}>
+        <Quizzes course={course} onChange={reload} />
       </Section>
 
       <Section title={`Students who may need support (${course.support.length})`}>

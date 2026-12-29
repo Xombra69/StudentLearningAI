@@ -15,7 +15,7 @@ export default function Teaching() {
     <>
       <h1 className={ui.title}>Hello, {account.name}</h1>
       <p className={ui.lead}>
-        These are the courses you teach. Enter marks and assignments here. Students see a result only
+        These are the courses you teach. Enter marks, assignments and class quizzes here. Students see a result only
         after you publish it.
       </p>
       {data === null ? (

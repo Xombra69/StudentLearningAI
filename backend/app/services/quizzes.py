@@ -35,10 +35,14 @@ def store(student_id, topic, asked, questions, subject_id=None):
     if not questions:
         raise RuleError("No questions could be made on this topic from your material. "
                         "Try another topic.")
-    questions = [{"question": str(q["question"]), "options": [str(o) for o in q["options"]],
-                  "answer": str(q["answer"]), "explanation": str(q["explanation"])}
-                 for q in questions]
-    return db.add_quiz(student_id, topic.strip(), asked, questions, subject_id).hex
+    return db.add_quiz(student_id, topic.strip(), asked, as_text(questions), subject_id).hex
+
+
+def as_text(questions):
+    """AI sometimes writes numbers where text is expected."""
+    return [{"question": str(q["question"]), "options": [str(o) for o in q["options"]],
+             "answer": str(q["answer"]), "explanation": str(q["explanation"])}
+            for q in questions]
 
 
 def _find(student_id, quiz_id):

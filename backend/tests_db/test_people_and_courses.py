@@ -162,7 +162,7 @@ def test_class_answers_appear_after_handing_in_and_release(acting, root, w):
         with acting(w.s1) as q:
             return counts(q, ["quiz_answer_keys"])["quiz_answer_keys"]
 
-    root("UPDATE app.quizzes SET results_released = true WHERE id = %s", (w.open,))
+    root("UPDATE app.quizzes SET status = 'closed', results_released = true WHERE id = %s", (w.open,))
     assert keys() == 1                                  # only their practice quiz
     w.add("quiz_attempts", institution_id=w.a, quiz_id=w.open, student_id=w.s1, score=1, total=1)
     assert keys() == 2
@@ -181,6 +181,74 @@ def test_students_cannot_write_a_class_result_or_a_second_attempt(acting, w):
            "VALUES (%s, %s, %s, 1, 1)")
     refused(acting, w.s1, errors.InsufficientPrivilege, sql, (w.a, w.open, w.s1))
     refused(acting, w.s1, errors.UniqueViolation, sql, (w.a, w.practice, w.s1))
+
+
+SUBMIT = "SELECT app.submit_class_quiz(%s, %s::jsonb)"
+
+
+def test_the_database_scores_a_class_quiz_once(acting, w):
+    for answers in ('[]', '["a", "b"]', '["c"]', '[1]', '[["a"]]'):
+        refused(acting, w.s1, errors.CheckViolation, SUBMIT, (w.open, answers))
+    with acting(w.s1) as q:
+        q(SUBMIT, (w.open, '["a"]'))
+        assert q("SELECT app.handed_in_at(%s) AS t", (w.open,)).fetchone()["t"]
+        # The score stays hidden until the release
+        assert q("SELECT * FROM app.quiz_attempts WHERE quiz_id = %s", (w.open,)).fetchall() == []
+    refused(acting, w.s1, errors.UniqueViolation, SUBMIT, (w.open, '["a"]'))
+    with acting(w.teacher) as q:
+        row = q("SELECT * FROM app.quiz_attempts WHERE quiz_id = %s", (w.open,)).fetchone()
+        assert (row["student_id"], row["score"], row["total"]) == (w.s1, 1, 1)
+        assert q("SELECT is_correct FROM app.attempt_answers WHERE attempt_id = %s",
+                 (row["id"],)).fetchone()["is_correct"] is True
+        assert q("UPDATE app.quiz_attempts SET score = 0").rowcount == 0
+
+
+@pytest.mark.parametrize("who", ["s2", "teacher", "admin", "b_student", None])
+def test_only_students_of_the_course_hand_in(acting, w, who):
+    refused(acting, who and getattr(w, who), errors.InsufficientPrivilege, SUBMIT, (w.open, '["a"]'))
+
+
+@pytest.mark.parametrize("change, allowed", [
+    ("status = 'draft'", False), ("status = 'closed'", False),
+    ("opens_at = now() + interval '1 hour'", False),
+    ("closes_at = now() - interval '1 minute'", True),      # a slow server
+    ("closes_at = now() - interval '3 minutes'", False)])
+def test_handing_in_only_while_open(acting, root, w, change, allowed):
+    root(f"UPDATE app.quizzes SET {change} WHERE id = %s", (w.open,))
+    if allowed:
+        with acting(w.s1) as q:
+            q(SUBMIT, (w.open, '[null]'))
+    else:
+        refused(acting, w.s1, errors.InsufficientPrivilege, SUBMIT, (w.open, '["a"]'))
+    refused(acting, w.s1, errors.InsufficientPrivilege, SUBMIT, (w.practice, '["a"]'))
+
+
+def test_questions_change_only_in_a_draft(acting, root, w):
+    for sql in ("UPDATE app.quiz_questions SET question = 'x' WHERE quiz_id = %s",
+                "UPDATE app.quiz_answer_keys SET answer = 'b' WHERE question_id = "
+                "(SELECT id FROM app.quiz_questions WHERE quiz_id = %s)",
+                "DELETE FROM app.quiz_questions WHERE quiz_id = %s"):
+        with acting(w.teacher) as q:
+            assert q(sql, (w.draft,)).rowcount == 1
+        refused(acting, w.teacher, errors.CheckViolation, sql, (w.open,))
+    with acting(w.s1) as q:                     # practice quizzes are not affected
+        assert q("UPDATE app.quiz_questions SET question = 'x' WHERE quiz_id = %s",
+                 (w.practice,)).rowcount == 1
+    with acting(w.teacher) as q:                # an open quiz nobody took can go as a whole
+        assert q("DELETE FROM app.quizzes WHERE id = %s", (w.open,)).rowcount == 1
+
+
+def test_results_keep_a_quiz_and_its_student_in_place(acting, root, w):
+    refused(acting, w.teacher, errors.CheckViolation,
+            "UPDATE app.quizzes SET results_released = true WHERE id = %s", (w.open,))
+    with acting(w.s1) as q:
+        q(SUBMIT, (w.open, '["a"]'))
+    refused(acting, w.teacher, errors.CheckViolation,
+            "UPDATE app.quizzes SET status = 'draft' WHERE id = %s", (w.open,))
+    refused(acting, w.teacher, errors.ForeignKeyViolation,
+            "DELETE FROM app.quizzes WHERE id = %s", (w.open,))
+    refused(acting, w.admin, errors.ForeignKeyViolation,
+            "DELETE FROM app.enrolments WHERE student_id = %s", (w.s1,))
 
 
 # ---- Background jobs and search ----

@@ -2,6 +2,7 @@
 from datetime import date, datetime, time
 from typing import Annotated, Literal
 
+from fastapi import UploadFile
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.services import profiles
@@ -12,6 +13,7 @@ RecordId = Annotated[int, Field(ge=1, lt=2**63)]
 MaxMarks = Annotated[float, Field(gt=0, le=1000, multiple_of=0.5)]
 Marks = Annotated[float, Field(ge=0, le=1000, multiple_of=0.25)]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
+OptionText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 StudyYear = Annotated[int, Field(ge=1, le=10)]
 
 
@@ -213,6 +215,34 @@ class HandInEntry(Request):
 
 class HandInsSave(Request):
     entries: list[HandInEntry] = Field(min_length=1, max_length=1000)
+
+
+class ClassQuizCreate(Request):
+    topic: Title
+
+
+class ClassQuestion(Request):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    options: list[OptionText] = Field(min_length=2, max_length=6)
+    answer: OptionText = Field(description="The exact text of the correct option")
+    explanation: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
+
+
+class ClassQuizSave(ClassQuizCreate):
+    questions: list[ClassQuestion] = Field(max_length=50)
+
+
+class ClassQuizMaterial(ClassQuizCreate):
+    """One file, or text."""
+    count: int = Field(5, ge=1, le=15)
+    text: str = Field("", max_length=300_000)
+    file: UploadFile | None = None
+
+
+class ClassQuizTimes(Request):
+    """India time. Leave opens_at out to open now, and closes_at out to close it yourself."""
+    opens_at: Annotated[datetime, AfterValidator(india_time)] | None = None
+    closes_at: Annotated[datetime, AfterValidator(india_time)] | None = None
 
 
 # ---- Responses ----
@@ -522,6 +552,51 @@ class TaughtAssignment(AssignmentRecord):
     published: int
 
 
+class ClassQuizName(BaseModel):
+    id: str
+    topic: str
+    state: Literal["draft", "scheduled", "open", "closed", "released"]
+    opens_at: datetime | None
+    closes_at: datetime | None
+
+
+class TaughtQuizSummary(ClassQuizName):
+    questions: int
+    handed_in: int
+
+
+class TaughtQuestion(QuizQuestion):
+    answer: str
+    explanation: str
+    right: int = Field(description="How many students answered it correctly")
+
+
+class StudentScore(BaseModel):
+    id: int
+    name: str
+    roll_number: str | None
+    score: int | None
+    handed_in_at: datetime | None
+
+
+class TaughtQuiz(ClassQuizName):
+    questions: list[TaughtQuestion]
+    students: list[StudentScore]
+
+
+class ClassQuiz(ClassQuizName):
+    course: str
+    handed_in_at: datetime | None
+    questions: list[QuizQuestion]
+    review: QuizReview | None
+
+
+class MyClassQuiz(ClassQuizName):
+    handed_in_at: datetime | None
+    score: int | None = Field(description="Set once results are released")
+    total: int | None
+
+
 class SupportEntry(BaseModel):
     id: int
     name: str
@@ -533,6 +608,7 @@ class TaughtCourse(CourseName):
     students: int
     exams: list[TaughtExam]
     assignments: list[TaughtAssignment]
+    quizzes: list[TaughtQuizSummary]
     support: list[SupportEntry]
 
 
@@ -580,3 +656,4 @@ class MyAssignment(AssignmentRecord):
 class MyCourse(CourseName):
     exams: list[MyExam]
     assignments: list[MyAssignment]
+    quizzes: list[MyClassQuiz]

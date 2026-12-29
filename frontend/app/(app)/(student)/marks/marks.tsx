@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import admin from "@/components/admin.module.css";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
@@ -23,13 +24,24 @@ function AssignmentResult({ assignment }: { assignment: MyCourse["assignments"][
   return <strong>{assignment.marks} / {assignment.max_marks}</strong>;
 }
 
+type ClassQuiz = NonNullable<MyCourse["quizzes"]>[number];
+
+function QuizResult({ quiz }: { quiz: ClassQuiz }) {
+  const link = (text: string) => <Link href={`/class-quiz?id=${quiz.id}`} aria-label={`${text}: ${quiz.topic}`}>{text}</Link>;
+  if (quiz.score !== null) return <span><strong>{quiz.score} / {quiz.total}</strong> · {link("See answers")}</span>;
+  if (quiz.handed_in_at) return <span className={ui.badge}>Handed in</span>;
+  if (quiz.state === "open") return link("Take quiz");
+  if (quiz.state === "scheduled") return <span className={ui.badge}>Not open yet</span>;
+  return <span className={`${ui.badge} ${ui.bad}`}>Not handed in</span>;
+}
+
 export default function Marks() {
   const { data, error, reload } = useLoad<MyCourse[]>("/my-courses");
   return (
     <>
       <h1 className={ui.title}>Marks</h1>
       <p className={ui.lead}>
-        Your official exam marks and assignments. Something wrong? Ask the faculty of that course.
+        Your official exam marks, assignments and class quizzes. Something wrong? Ask the faculty of that course.
       </p>
       {data === null ? (
         error ? (
@@ -86,14 +98,27 @@ export default function Marks() {
                 </li>
               ))}
             </ul>
+            <h3 className={admin.part}>Class quizzes</h3>
+            {!course.quizzes?.length && <p className={ui.small}>No class quizzes yet.</p>}
+            <ul className={admin.list}>
+              {course.quizzes?.map((quiz) => (
+                <li key={quiz.id} className={admin.line}>
+                  <span className={admin.who}>
+                    {quiz.topic}
+                    {quiz.state === "open" && quiz.closes_at && <small>Closes {dayAndTime(quiz.closes_at)}</small>}
+                  </span>
+                  <QuizResult quiz={quiz} />
+                </li>
+              ))}
+            </ul>
           </section>
         ))
       )}
       <section className={ui.card} aria-label="Who can see this">
         <h2>What your faculty can see</h2>
         <p>
-          The faculty of a course can see your exam marks, absences and assignments in that course, and
-          use them to notice who may need help. They cannot see your files, notes, chat, practice
+          The faculty of a course can see your exam marks, absences, assignments and class quiz scores
+          in that course, and use them to notice who may need help. They cannot see your files, notes, chat, practice
           quizzes or study plan.
         </p>
       </section>

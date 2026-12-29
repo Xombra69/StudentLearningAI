@@ -56,11 +56,11 @@ def ask_for_questions(topic, wanted, passages, avoid):
     return json.loads(reply[reply.find("["):reply.rfind("]") + 1])
 
 
-def generate_quiz(topic, count, student_id, subject_id=None):
-    avoid = db.get_asked_questions(student_id, topic)
+def _write(topic, count, avoid, pick):
+    """Up to count new questions. pick() returns the passages for each request."""
     questions = []
     for attempt in range(2):
-        passages = pick_passages(student_id, topic, count, subject_id)
+        passages = pick()
         if not passages:
             break
         seen = avoid + [q["question"] for q in questions]
@@ -74,10 +74,32 @@ def generate_quiz(topic, count, student_id, subject_id=None):
                 questions.append(q)
         if len(questions) >= count:
             break
-    questions = questions[:count]
+    return questions[:count]
+
+
+def generate_quiz(topic, count, student_id, subject_id=None):
+    questions = _write(topic, count, db.get_asked_questions(student_id, topic),
+                       lambda: pick_passages(student_id, topic, count, subject_id))
     if questions:
         db.add_asked_questions(student_id, topic.strip(), [q["question"] for q in questions])
     return questions
+
+
+def closest_passages(topic, pages, limit=80):
+    """The passages that share most words with the topic, in their own order. All of a short
+    text. No search model: reading a long file with it takes minutes on a small server."""
+    passages = [text for _, text in retriever.chunk_pages(pages)]
+    if len(passages) <= limit:
+        return [{"text": text} for text in passages]
+    wanted = {w for w in words(topic) if len(w) > 2}
+    ranked = sorted(range(len(passages)), key=lambda n: -len(wanted & words(passages[n])))
+    return [{"text": passages[n]} for n in sorted(ranked[:limit])]
+
+
+def generate_class_quiz(topic, count, pages, avoid):
+    """Questions for a class from the text a faculty member gave. avoid: earlier questions."""
+    passages = closest_passages(topic, pages)
+    return _write(topic, count, avoid, lambda: passages)
 
 
 def evaluate(questions, answers):

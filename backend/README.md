@@ -107,9 +107,9 @@ project, which takes about two minutes and saves nothing there:
 
 ## Slow work
 
-Notes, chat, quizzes, topic suggestions, schedules, uploads and the next activity run in the
+Notes, chat, quizzes, class quiz drafts, topic suggestions, schedules, uploads and the next activity run in the
 background. The request returns a job. Ask `GET /jobs/{id}` until its status is `finished` or
-`failed`. Each student can have one job at a time and 40 AI jobs a day.
+`failed`. Each person can have one job at a time and 40 AI jobs a day.
 
 ## Gemini
 

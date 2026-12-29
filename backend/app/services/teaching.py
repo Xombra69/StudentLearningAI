@@ -23,6 +23,12 @@ RESULTS = """
     WHERE s.course_id = %(id)s"""
 
 
+# How far a class quiz is. A quiz that is open can still close by itself at closes_at
+QUIZ_STATE = """CASE WHEN q.status = 'draft' THEN 'draft' WHEN q.results_released THEN 'released'
+    WHEN q.status = 'closed' OR q.closes_at <= now() THEN 'closed'
+    WHEN q.opens_at > now() THEN 'scheduled' ELSE 'open' END"""
+
+
 def _rows(conn, sql, params=()):
     return [db.plain(row) for row in conn.execute(sql, params)]
 
@@ -59,12 +65,19 @@ def course(faculty_id, course_id):
                    count(s.id) FILTER (WHERE s.published) AS published
             FROM app.assignments a LEFT JOIN app.assignment_submissions s ON s.assignment_id = a.id
             WHERE a.course_id = %s GROUP BY a.id ORDER BY a.due_at DESC, a.id""", (course_id,))
+        quizzes = _rows(conn, f"""
+            SELECT q.id, q.topic, q.opens_at, q.closes_at, {QUIZ_STATE} AS state,
+                   (SELECT count(*) FROM app.quiz_questions x WHERE x.quiz_id = q.id) AS questions,
+                   (SELECT count(*) FROM app.quiz_attempts a WHERE a.quiz_id = q.id) AS handed_in
+            FROM app.quizzes q WHERE q.course_id = %s ORDER BY q.created_at DESC, q.id""",
+                        (course_id,))
         return {**found, "students": students, "exams": exams, "assignments": assignments,
+                "quizzes": [{**q, "id": q["id"].hex} for q in quizzes],
                 "support": _support(conn, course_id)}
 
 
 def _support(conn, course_id):
-    rows = conn.execute(f"""
+    found = conn.execute(f"""
         SELECT u.id, u.name, p.roll_number, avg(r.percent) AS average,
                count(*) FILTER (WHERE r.absent) AS absences,
                count(*) FILTER (WHERE r.missed) AS missed
@@ -73,7 +86,7 @@ def _support(conn, course_id):
         GROUP BY u.id, p.roll_number ORDER BY average NULLS LAST, lower(u.name)""",
                         {"id": course_id}).fetchall()
     listed = []
-    for row in rows:
+    for row in found:
         reasons = []
         if row["average"] is not None and row["average"] < LOW_AVERAGE:
             # One decimal, so that 39.6 does not look like the 40 it is below
@@ -268,5 +281,13 @@ def my_courses(student_id):
             FROM app.assignments a
             LEFT JOIN app.assignment_submissions s ON s.assignment_id = a.id AND s.student_id = %s
             ORDER BY a.due_at DESC, a.id""", (student_id,))
+        quizzes = _rows(conn, f"""
+            SELECT q.course_id, q.id, q.topic, q.opens_at, q.closes_at, {QUIZ_STATE} AS state,
+                   app.handed_in_at(q.id) AS handed_in_at, a.score, a.total
+            FROM app.quizzes q
+            LEFT JOIN app.quiz_attempts a ON a.quiz_id = q.id AND a.student_id = %s
+            WHERE q.kind = 'class' ORDER BY q.created_at DESC, q.id""", (student_id,))
     return [{**c, "exams": [e for e in exams if e["course_id"] == c["id"]],
-             "assignments": [a for a in assignments if a["course_id"] == c["id"]]} for c in found]
+             "assignments": [a for a in assignments if a["course_id"] == c["id"]],
+             "quizzes": [{**q, "id": q["id"].hex} for q in quizzes if q["course_id"] == c["id"]]}
+            for c in found]

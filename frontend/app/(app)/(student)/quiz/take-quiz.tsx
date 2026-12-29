@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import Confirm from "@/components/confirm";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { Quiz } from "@/lib/api";
+import { plural } from "@/lib/dates";
 import { quizLink } from "@/lib/links";
 import { explain, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
@@ -14,7 +15,7 @@ import styles from "./quiz.module.css";
 type Answers = (string | null)[];
 
 /** Answers chosen so far, kept in this tab so that a refresh does not lose them. */
-function readDraft(key: string, quiz: Quiz): Answers {
+function readDraft(key: string, quiz: Pick<Quiz, "questions">): Answers {
   let saved: unknown = null;
   try {
     saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
@@ -27,9 +28,20 @@ function readDraft(key: string, quiz: Quiz): Answers {
   });
 }
 
-type QuestionsProps = { quiz: Quiz; onDone: (quiz: Quiz) => void; onProblem: () => void };
+type QuestionsProps<Kind> = {
+  quiz: Kind;
+  path: string;
+  onDone: (quiz: Kind) => void;
+  onProblem: () => void;
+};
 
-function Questions({ quiz, onDone, onProblem }: QuestionsProps) {
+/** The questions of a practice or class quiz. `path` is its address on the backend. */
+export function Questions<Kind extends Pick<Quiz, "id" | "questions">>({
+  quiz,
+  path,
+  onDone,
+  onProblem,
+}: QuestionsProps<Kind>) {
   const { account, request } = useSession();
   const key = `quiz:${account.id}:${quiz.id}`;
   const [answers, setAnswers] = useState(() => readDraft(key, quiz));
@@ -48,7 +60,7 @@ function Questions({ quiz, onDone, onProblem }: QuestionsProps) {
     setBusy(true);
     setError("");
     try {
-      const marked = await request<Quiz>(`/quizzes/${quiz.id}/submit`, "POST", { answers });
+      const marked = await request<Kind>(`${path}/submit`, "POST", { answers });
       sessionStorage.removeItem(key);
       onDone(marked);
     } catch (problem) {
@@ -65,12 +77,6 @@ function Questions({ quiz, onDone, onProblem }: QuestionsProps) {
         if (missing.length === 0) submit();
       }}
     >
-      {total < quiz.asked && (
-        <p className={ui.small}>
-          Only {total} new question{total === 1 ? "" : "s"} could be made from your notes on this
-          topic. Add more material to your <Link href="/library">library</Link> for more.
-        </p>
-      )}
       {quiz.questions.map((question, index) => (
         <fieldset key={index} disabled={busy} className={`${ui.card} ${styles.question}`}>
           <legend>
@@ -114,8 +120,10 @@ function Questions({ quiz, onDone, onProblem }: QuestionsProps) {
   );
 }
 
-function Review({ quiz, focus }: { quiz: Quiz & { review: NonNullable<Quiz["review"]> }; focus: boolean }) {
-  const { review } = quiz;
+type ReviewProps = { review: NonNullable<Quiz["review"]>; focus?: boolean; children: ReactNode };
+
+/** The score, with links below it, and every question with its answer. */
+export function Review({ review, focus = false, children }: ReviewProps) {
   const heading = useRef<HTMLHeadingElement>(null);
 
   // After submitting, start at the score instead of the bottom of the page
@@ -130,10 +138,7 @@ function Review({ quiz, focus }: { quiz: Quiz & { review: NonNullable<Quiz["revi
           {review.score} / {review.total} ({review.percent}%)
         </h2>
         <p>{review.verdict}</p>
-        <p className={styles.links}>
-          <Link href={quizLink(quiz.topic, quiz.subject_id)}>New quiz on this topic</Link>
-          <Link href="/quiz">All quizzes</Link>
-        </p>
+        <p className={styles.links}>{children}</p>
       </section>
       {review.questions.map((question, index) => (
         <details key={index} open={!question.correct} className={`${ui.card} ${styles.answer}`}>
@@ -155,7 +160,8 @@ function Review({ quiz, focus }: { quiz: Quiz & { review: NonNullable<Quiz["revi
 }
 
 export default function TakeQuiz({ id }: { id: string }) {
-  const { data, error, reload, update } = useLoad<Quiz>(`/quizzes/${encodeURIComponent(id)}`);
+  const path = `/quizzes/${encodeURIComponent(id)}`;
+  const { data, error, reload, update } = useLoad<Quiz>(path);
   const [justDone, setJustDone] = useState(false);
 
   if (!data) {
@@ -181,16 +187,28 @@ export default function TakeQuiz({ id }: { id: string }) {
     <>
       <h1 className={ui.title}>{data.topic}</h1>
       {data.review ? (
-        <Review quiz={{ ...data, review: data.review }} focus={justDone} />
+        <Review review={data.review} focus={justDone}>
+          <Link href={quizLink(data.topic, data.subject_id)}>New quiz on this topic</Link>
+          <Link href="/quiz">All quizzes</Link>
+        </Review>
       ) : (
-        <Questions
-          quiz={data}
-          onDone={(marked) => {
-            setJustDone(true);
-            update(() => marked);
-          }}
-          onProblem={reload}
-        />
+        <>
+          {data.questions.length < data.asked && (
+            <p className={ui.small}>
+              Only {plural(data.questions.length, "new question")} could be made from your notes on this
+              topic. Add more material to your <Link href="/library">library</Link> for more.
+            </p>
+          )}
+          <Questions
+            quiz={data}
+            path={path}
+            onDone={(marked) => {
+              setJustDone(true);
+              update(() => marked);
+            }}
+            onProblem={reload}
+          />
+        </>
       )}
     </>
   );
