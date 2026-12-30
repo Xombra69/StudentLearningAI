@@ -99,3 +99,13 @@
   text-align: left;
   vertical-align: top;
 }
+
+.totals {
+  max-height: 36rem;
+  margin-top: 1rem;
+}
+
+.totals tbody th {
+  min-width: 10rem;
+  font-weight: 600;
+}

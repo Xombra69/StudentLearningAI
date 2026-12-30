@@ -286,6 +286,35 @@ export type CoursePeopleAdded = {
   problems: { email: string; message: string }[];
 };
 
+/** Averages in percent. Null when too few students have results. */
+export type GroupTotals = {
+  exams: number | null;
+  assignments: number | null;
+  quizzes: number | null;
+  support: number | null;
+};
+
+export type Overview = {
+  smallest_group: number;
+  students: number;
+  faculty: number;
+  totals: GroupTotals;
+  study: { students: number; minutes: number; quizzes: number } | null;
+  departments: (GroupTotals & { name: string; courses: number; students: number })[];
+  courses: (GroupTotals & CourseName & { students: number })[];
+};
+
+export type ActivityLog = {
+  entries: {
+    id: number;
+    created_at: string;
+    actor: string | null;
+    about: string;
+    changes: string[];
+  }[];
+  more: boolean;
+};
+
 // ---- Marks and assignments ----
 
 export type CourseName = Pick<Course, "id" | "code" | "name" | "term">;

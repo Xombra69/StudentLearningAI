@@ -305,6 +305,58 @@ class CoursePeopleAdded(BaseModel):
     problems: list[EmailProblem]
 
 
+class GroupTotals(BaseModel):
+    """Averages in percent. Null means that fewer than 5 students have results."""
+    exams: float | None
+    assignments: float | None
+    quizzes: float | None
+    support: int | None = Field(description="How many students are on a support list")
+
+
+class DepartmentTotals(GroupTotals):
+    name: str
+    courses: int
+    students: int
+
+
+class CourseTotals(GroupTotals):
+    id: int
+    code: str
+    name: str
+    term: str
+    students: int
+
+
+class StudyTotals(BaseModel):
+    """The last 7 days."""
+    students: int
+    minutes: int
+    quizzes: int
+
+
+class Overview(BaseModel):
+    smallest_group: int
+    students: int
+    faculty: int
+    totals: GroupTotals
+    study: StudyTotals | None
+    departments: list[DepartmentTotals]
+    courses: list[CourseTotals]
+
+
+class ActivityEntry(BaseModel):
+    id: int
+    created_at: str = Field(description="In UTC")
+    actor: str | None = Field(description="Null when a setup script made the change")
+    about: str
+    changes: list[str]
+
+
+class Activity(BaseModel):
+    entries: list[ActivityEntry]
+    more: bool
+
+
 class Job(BaseModel):
     """result depends on kind: notes, quiz, chat, topics, schedule, next-activity or files."""
     id: str

@@ -306,3 +306,30 @@ def test_assignment_marks_are_recorded_and_keep_their_maximum(acting, w):
     for highest in (6, None):
         refused(acting, w.teacher, errors.CheckViolation,
                 "UPDATE app.assignments SET max_marks = %s WHERE id = %s", (highest, w.assignment))
+
+
+# ---- Totals for administrators ----
+
+@pytest.mark.parametrize("who, courses", [("admin", 1), ("b_admin", 0), ("teacher", 0), ("s1", 0),
+                                          (None, 0)])
+def test_totals_are_for_the_institutions_administrators(acting, root, w, who, courses):
+    w.add("quiz_attempts", institution_id=w.a, quiz_id=w.open, student_id=w.s1, score=1, total=1)
+    for n in range(5):
+        student = w.add("users", institution_id=w.a, role="student", name="x",
+                        email=f"x{n}-{w.run}@test.invalid")
+        w.add("student_profiles", user_id=student, institution_id=w.a)
+        task = w.add("tasks", institution_id=w.a, student_id=student, title="T",
+                     deadline="2030-01-01", minutes=30)
+        root("INSERT INTO app.study_sessions (institution_id, student_id, task_id, starts_at, "
+             "minutes, status, completed_at) VALUES (%s, %s, %s, now(), 30, 'done', now())",
+             (w.a, student, task))
+    with acting(who and getattr(w, who)) as q:
+        assert len(q("SELECT * FROM app.class_quiz_totals()").fetchall()) == courses
+        study = q("SELECT * FROM app.study_totals()").fetchone()
+        # The practice quiz of student 1 also counts
+        assert tuple(study.values()) == ((6, 150, 1) if who == "admin" else (None, None, None))
+
+
+def test_fewer_than_five_students_give_no_study_total(acting, w):
+    with acting(w.admin) as q:      # student 1 did a practice quiz
+        assert set(q("SELECT * FROM app.study_totals()").fetchone().values()) == {None}

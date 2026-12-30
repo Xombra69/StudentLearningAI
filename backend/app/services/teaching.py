@@ -14,13 +14,13 @@ MOST_MISSED = 2
 
 NOT_ENROLLED = "Someone in this list is no longer in the course. Open the page again."
 RESULTS = """
-    SELECT m.student_id, 100 * m.marks / e.max_marks AS percent, m.absent, false AS missed
-    FROM app.exam_marks m JOIN app.exams e ON e.id = m.exam_id WHERE m.course_id = %(id)s
+    SELECT m.course_id, m.student_id, 'exams' AS kind, 100 * m.marks / e.max_marks AS percent,
+           m.absent, false AS missed
+    FROM app.exam_marks m JOIN app.exams e ON e.id = m.exam_id
     UNION ALL
-    SELECT s.student_id, 100 * s.marks / a.max_marks, false,
+    SELECT s.course_id, s.student_id, 'assignments', 100 * s.marks / a.max_marks, false,
            s.submitted_at IS NULL AND a.due_at < now()
-    FROM app.assignment_submissions s JOIN app.assignments a ON a.id = s.assignment_id
-    WHERE s.course_id = %(id)s"""
+    FROM app.assignment_submissions s JOIN app.assignments a ON a.id = s.assignment_id"""
 
 
 # How far a class quiz is. A quiz that is open can still close by itself at closes_at
@@ -73,19 +73,22 @@ def course(faculty_id, course_id):
                         (course_id,))
         return {**found, "students": students, "exams": exams, "assignments": assignments,
                 "quizzes": [{**q, "id": q["id"].hex} for q in quizzes],
-                "support": _support(conn, course_id)}
+                "support": [s for s in support(conn, course_id) if s["reasons"]]}
 
 
-def _support(conn, course_id):
+def support(conn, course_id=None):
+    """Everyone with results in the course, or in every course the asker may see. Those who may
+    need support have reasons."""
     found = conn.execute(f"""
-        SELECT u.id, u.name, p.roll_number, avg(r.percent) AS average,
+        SELECT r.course_id, u.id, u.name, p.roll_number, avg(r.percent) AS average,
                count(*) FILTER (WHERE r.absent) AS absences,
                count(*) FILTER (WHERE r.missed) AS missed
         FROM ({RESULTS}) r JOIN app.users u ON u.id = r.student_id AND u.active
         LEFT JOIN app.student_profiles p ON p.user_id = u.id
-        GROUP BY u.id, p.roll_number ORDER BY average NULLS LAST, lower(u.name)""",
+        WHERE %(id)s::bigint IS NULL OR r.course_id = %(id)s
+        GROUP BY r.course_id, u.id, p.roll_number ORDER BY average NULLS LAST, lower(u.name)""",
                         {"id": course_id}).fetchall()
-    listed = []
+    checked = []
     for row in found:
         reasons = []
         if row["average"] is not None and row["average"] < LOW_AVERAGE:
@@ -96,10 +99,9 @@ def _support(conn, course_id):
             reasons.append(f"Absent from {row['absences']} exams")
         if row["missed"] >= MOST_MISSED:
             reasons.append(f"Did not hand in {row['missed']} assignments")
-        if reasons:
-            listed.append({"id": row["id"], "name": row["name"],
-                           "roll_number": row["roll_number"], "reasons": reasons})
-    return listed
+        checked.append({"course_id": row["course_id"], "id": row["id"], "name": row["name"],
+                        "roll_number": row["roll_number"], "reasons": reasons})
+    return checked
 
 
 # ---- Exam marks ----

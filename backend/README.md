@@ -130,7 +130,7 @@ highlights, chat, quizzes and progress.
 
 ## Not built yet
 
-Faculty features and the other administrator features (step 7).
+Notifications (step 8).
 
 ## Memory
 

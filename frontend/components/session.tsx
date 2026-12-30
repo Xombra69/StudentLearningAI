@@ -30,8 +30,10 @@ const STUDENT_PAGES = [
 const FACULTY_PAGES = [{ href: "/teaching", name: "My courses" }];
 
 const ADMIN_PAGES = [
+  { href: "/overview", name: "Overview" },
   { href: "/people", name: "People" },
   { href: "/courses", name: "Courses" },
+  { href: "/activity", name: "Activity" },
 ];
 
 const PAGES = { student: STUDENT_PAGES, faculty: FACULTY_PAGES, admin: ADMIN_PAGES };
