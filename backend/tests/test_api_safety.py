@@ -123,6 +123,13 @@ def test_unexpected_errors_reveal_nothing(api, monkeypatch):
     assert response.json() == {"detail": "Something went wrong. Try again."}
 
 
+def test_answers_are_not_kept_by_the_browser(api, monkeypatch):
+    for answer in (api.get("/me"), api.get("/tasks/none"), api.get("/me", headers={"Host": "x"}),
+                   api.post("/tasks", content=b"x" * 2_000_000)):
+        assert answer.headers["cache-control"] == "no-store", answer.status_code
+        assert answer.headers["x-content-type-options"] == "nosniff"
+
+
 def test_only_our_website_may_call_from_a_browser(api):
     good = api.get("/me", headers={"Origin": "http://localhost:3000"})
     assert good.headers["access-control-allow-origin"] == "http://localhost:3000"

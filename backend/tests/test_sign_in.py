@@ -308,11 +308,24 @@ def test_the_last_administrator_stays(as_, people, fake):
 @pytest.fixture
 def answers(monkeypatch, fake):
     monkeypatch.setattr(firebase, "turn_off_sign_up", lambda: True)
+    monkeypatch.setattr(firebase, "require_long_passwords", lambda: True)
 
     def give(*replies):
         replies = iter(replies)
         monkeypatch.setattr("builtins.input", lambda question: next(replies))
     return give
+
+
+def test_long_passwords_are_required_once(monkeypatch):
+    kept = {}
+
+    def call(method, path, body=None):
+        kept.update(body or {})
+        return kept
+    monkeypatch.setattr(firebase, "settings", lambda: {"project_id": PROJECT})
+    monkeypatch.setattr(firebase, "call", call)
+    assert firebase.require_long_passwords() is True
+    assert firebase.require_long_passwords() is False
 
 
 def test_first_administrator(server, answers, fake):

@@ -20,6 +20,7 @@ API = "https://identitytoolkit.googleapis.com"
 SCOPES = ["https://www.googleapis.com/auth/identitytoolkit",
           "https://www.googleapis.com/auth/cloud-platform"]
 PUSH = "https://fcm.googleapis.com"
+PASSWORD_LENGTH = 10
 CLOCK_SKEW = 10             # seconds our clock may differ from Google's
 RETRY_CERTS = 60            # seconds before an unknown key makes us ask Google again
 
@@ -174,6 +175,21 @@ def push(device, data, wait=3600):
     if response.status_code == 404 or "SENDER_ID_MISMATCH" in response.text:
         raise DeadDevice
     raise FirebaseError(f"status {response.status_code}")
+
+
+def require_long_passwords():
+    """For every password chosen from now on. Returns True if this changed something."""
+    path = f"admin/v2/projects/{settings()['project_id']}/config"
+    policy = call("GET", path).get("passwordPolicyConfig") or {}
+    rules = (policy.get("passwordPolicyVersions") or [{}])[0].get("customStrengthOptions", {})
+    if (policy.get("passwordPolicyEnforcementState") == "ENFORCE"
+            and rules.get("minPasswordLength", 0) >= PASSWORD_LENGTH):
+        return False
+    call("PATCH", path + "?updateMask=passwordPolicyConfig", {"passwordPolicyConfig": {
+        "passwordPolicyEnforcementState": "ENFORCE",
+        "passwordPolicyVersions": [
+            {"customStrengthOptions": {"minPasswordLength": PASSWORD_LENGTH}}]}})
+    return True
 
 
 def turn_off_sign_up():

@@ -66,6 +66,8 @@ def main(arguments):
         sys.exit(__doc__)
     if firebase.turn_off_sign_up():
         print("Switched off open sign-up in Firebase: only administrators create accounts.")
+    if firebase.require_long_passwords():
+        print(f"New passwords need at least {firebase.PASSWORD_LENGTH} characters now.")
     try:
         with postgres.connect("DATABASE_URL") as conn:
             person_id, email = (add_admin(conn) if arguments == ["admin"]

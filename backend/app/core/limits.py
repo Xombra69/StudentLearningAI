@@ -1,4 +1,5 @@
-"""Refuses very large requests before they are read."""
+"""Refuses very large requests before they are read, and protects every answer."""
+from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 
 MAX_JSON = 1 * 1024 * 1024
@@ -25,3 +26,19 @@ class BodyLimit:
                 status_code=413)
             return await refused(scope, receive, send)
         await self.app(scope, receive, send)
+
+
+class SafeAnswers:
+    """Personal records are never kept by a browser, or shown as anything but data."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def protect(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["Cache-Control"] = "no-store"
+                headers["X-Content-Type-Options"] = "nosniff"
+            await send(message)
+        await self.app(scope, receive, protect if scope["type"] == "http" else send)

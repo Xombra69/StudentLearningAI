@@ -1,6 +1,12 @@
+from io import BytesIO
+from types import SimpleNamespace
+from zipfile import ZIP_DEFLATED, ZipFile
+
 import pytest
+from docx import Document
 
 from app import storage
+from app.core.errors import RuleError
 from app.database import db
 from app.rag import ingest, library, retriever
 from tests.database import add_student
@@ -55,6 +61,70 @@ def test_search_can_be_limited_to_a_subject(shelves):
 def test_bad_files_are_refused(shelves, name, data, message):
     assert library.add_file(shelves.one, shelves.graphs, name, data) == (False, message)
     assert names(shelves.one, shelves.graphs) == ["graphs.txt"]
+
+
+def word_file(text="Trees are graphs.", **extra):
+    file, out = BytesIO(), BytesIO()
+    document = Document()
+    document.add_paragraph(text)
+    document.save(file)
+    with ZipFile(file) as old, ZipFile(out, "w", ZIP_DEFLATED) as new:
+        for name in old.namelist():
+            new.writestr(name, old.read(name))
+        for name, size in extra.items():
+            new.writestr(name.replace("__", "/"), bytes(size))
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("name, data", [
+    ("text.docx", word_file(word__more=ingest.MAX_WORD_TEXT + 1)),
+    ("pictures.docx", word_file(word__media__a=ingest.MAX_UNPACKED + 1)),
+    ("long.txt", b"a " * ingest.MAX_LETTERS)])
+def test_files_that_would_stop_the_server_are_refused(shelves, monkeypatch, name, data):
+    """The first two are under 100 KB, but unpack to far more."""
+    monkeypatch.setattr(ingest, "Document", lambda file: pytest.fail("It was opened"))
+    added, message = library.add_file(shelves.one, shelves.graphs, name, data)
+    assert (added, message) == (False, f"Could not add {name}: {ingest.TOO_LONG}")
+
+
+def test_tables_with_merged_cells():
+    document, file = Document(), BytesIO()
+    table = document.add_table(3, 3)
+    for row, values in zip(table.rows, (("Tree", "Parts", ""), ("", "Root", "1"), ("", "Leaf", "2"))):
+        for cell, value in zip(row.cells, values):
+            cell.text = value
+    table.cell(0, 0).merge(table.cell(2, 0))
+    table.cell(0, 1).merge(table.cell(0, 2))
+    document.save(file)
+    assert ingest.read_pages("docx", file.getvalue()) == [
+        "Tree | Parts\nTree | Root | 1\nTree | Leaf | 2"]
+
+
+def test_a_cell_that_claims_to_be_enormous_is_harmless():
+    document, file = Document(), BytesIO()
+    cell = document.add_table(1, 1).cell(0, 0)
+    cell.text = "hello"
+    cell._tc.grid_span = 2_000_000_000
+    document.save(file)
+    assert ingest.read_pages("docx", file.getvalue()) == ["hello"]
+
+
+def test_a_word_file_with_pictures_is_fine(shelves):
+    data = word_file(word__media__a=ingest.MAX_WORD_TEXT + 1)
+    assert library.add_file(shelves.one, shelves.graphs, "ok.docx", data)[0]
+
+
+def test_a_pdf_that_is_too_long_is_refused(monkeypatch):
+    class Page:
+        def extract_text(self):
+            return "a" * 1_000_000
+    pages = [Page()] * 50
+    monkeypatch.setattr(ingest, "PdfReader", lambda file: SimpleNamespace(pages=pages))
+    with pytest.raises(RuleError, match="too long"):
+        ingest.read_pages("pdf", b"")
+    pages[:] = [None] * (ingest.MAX_PAGES + 1)          # refused before a page is read
+    with pytest.raises(RuleError, match="too long"):
+        ingest.read_pages("pdf", b"")
 
 
 def test_moving_a_file(shelves):

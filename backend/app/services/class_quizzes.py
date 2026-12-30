@@ -83,6 +83,8 @@ def generate(faculty_id, job_id, params, progress):
     try:
         try:
             pages = ingest.read_pages(params["kind"], (folder / "1").read_bytes())
+        except RuleError as problem:
+            raise RuleError(f"The file could not be used: {problem}.") from None
         except Exception:
             raise RuleError("The file could not be read.") from None
     finally:

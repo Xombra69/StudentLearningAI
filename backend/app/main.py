@@ -17,7 +17,7 @@ from app.api import (account, class_quizzes, courses, institution, jobs, library
                      planner, profile, progress, study, subjects, teaching)
 from app.core.errors import NotFound, RuleError
 from app.core.identity import check_safe_to_start
-from app.core.limits import BodyLimit
+from app.core.limits import BodyLimit, SafeAnswers
 from app.database import db
 from app.firebase import FirebaseError
 from app.schemas import Health
@@ -49,6 +49,7 @@ app.add_middleware(CORSMiddleware, allow_origins=config.WEB_ORIGINS,
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                    allow_headers=["Content-Type", "Authorization"])
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.ALLOWED_HOSTS)
+app.add_middleware(SafeAnswers)        # added last, so it covers the refusals above too
 
 
 @app.exception_handler(RuleError)
