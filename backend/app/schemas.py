@@ -276,6 +276,8 @@ class PersonRecord(Account):
     year: int | None
     roll_number: str | None
     department: str
+    erase_on: date | None = Field(description="When a departed student's study data is deleted")
+    erased_on: date | None
 
 
 class NewPerson(PersonRecord):
@@ -362,7 +364,7 @@ class Overview(BaseModel):
 class ActivityEntry(BaseModel):
     id: int
     created_at: str = Field(description="In UTC")
-    actor: str | None = Field(description="Null when a setup script made the change")
+    actor: str | None = Field(description="Null when nobody signed in made the change")
     about: str
     changes: list[str]
 

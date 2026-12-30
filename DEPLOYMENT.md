@@ -130,6 +130,9 @@ Supabase's free plan makes no backups. Run `scripts\backup.py save` and copy the
 that is not this computer. It holds everybody's personal records. Restoring is explained in
 [backend/README.md](backend/README.md#backups).
 
+Delete backups older than 90 days. The website deletes a departed student's private study data 90 days
+after their account is switched off, but old backups still hold it.
+
 ## When something is wrong
 
 | What you see | What to do |

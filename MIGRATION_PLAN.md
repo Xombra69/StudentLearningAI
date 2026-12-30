@@ -272,7 +272,7 @@ Website changes will go to a separate Git branch first. That gives a preview lin
 | 4 | Will any students be **under 18**? Gemini's terms rule out apps likely to be used by under-18s, so a "yes" means changing AI provider or limiting access. **Answered 2026-12-28: no.** Only students aged 18 or over may be given accounts | Step 6 |
 | 5 | Which exam types and maximum marks does your college use? | Decided: administrators set them per course |
 | 6 | Are the support list rules in section 3 right? | Step 7d |
-| 7 | How long should records be kept after a student leaves? Suggestion: delete private study data after 90 days; the institution decides for official marks | Step 10 |
+| 7 | How long should records be kept after a student leaves? **Answered 2026-12-30:** private study data is deleted 90 days after the account is switched off. Official marks stay; the institution decides how long | Step 10 |
 
 ## 11. Accounts and cost
 

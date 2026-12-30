@@ -123,6 +123,20 @@ def test_notifications_can_only_be_marked_as_read(acting, w):
             "SELECT app.notify_student(%s, 'x', %s, 'x', 'x', '/x', 'x')", (w.s1, w.c1))
 
 
+def test_only_departed_students_can_be_erased(acting, root, w):
+    erase = "SELECT app.erase_private_study(%s)"
+    for who in (None, w.admin, w.s1):
+        refused(acting, who, errors.InsufficientPrivilege, erase, (w.s1,))
+    with acting(w.admin) as q:      # an administrator cannot shorten the 90 days
+        q("UPDATE app.users SET active = false, deactivated_at = '2020-01-01' WHERE id = %s", (w.s1,))
+        q("UPDATE app.users SET deactivated_at = '2020-01-01' WHERE id = %s", (w.s1,))
+        assert q("SELECT deactivated_at > now() - interval '1 day' AS new FROM app.users "
+                 "WHERE id = %s", (w.s1,)).fetchone()["new"]
+        q("SELECT set_config('app.user_id', '', true)")
+        assert not q("SELECT * FROM app.next_departed(0) WHERE student = %s", (w.s1,)).fetchall()
+    refused(acting, None, errors.InsufficientPrivilege, erase, (w.s1,))
+
+
 def test_devices_and_messages_are_protected(acting, w):
     refused(acting, w.s1, errors.InsufficientPrivilege,
             "INSERT INTO app.device_tokens (institution_id, user_id, token) VALUES (%s, %s, 'x')",

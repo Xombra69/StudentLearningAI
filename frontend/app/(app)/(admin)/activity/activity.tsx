@@ -55,7 +55,7 @@ function Entries({ query }: { query: string }) {
             ))}
             {entry.about && <small>{entry.about}</small>}
             <small>
-              {entry.actor ? `By ${entry.actor}` : "By a setup script"} · {fromUtc(entry.created_at)}
+              {entry.actor ? `By ${entry.actor}` : "Automatic"} · {fromUtc(entry.created_at)}
             </small>
           </li>
         ))}

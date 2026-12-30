@@ -5,6 +5,7 @@ import admin from "@/components/admin.module.css";
 import Confirm from "@/components/confirm";
 import ui from "@/components/ui.module.css";
 import type { Person } from "@/lib/api";
+import { dateOf } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
 import { RoleFields, roleDetails } from "./details";
 
@@ -88,7 +89,11 @@ function Edit({ person, onChange }: Props) {
           person.id !== account.id && (
             <Confirm
               label="Switch account off"
-              question={`${person.name} will be signed out and cannot sign in. Nothing is deleted, and you can switch the account on again.`}
+              question={
+                person.role === "student"
+                  ? `${person.name} will be signed out and cannot sign in. You can switch the account on again. After 90 days, their private study data (notes, files, chats, tasks and practice quizzes) is deleted for good. Marks and class results stay.`
+                  : `${person.name} will be signed out and cannot sign in. Nothing is deleted, and you can switch the account on again.`
+              }
               yes="Switch off"
               busy={busy}
               onYes={() =>
@@ -123,6 +128,8 @@ export default function PersonRow({ person, onChange }: Props) {
           {person.name}
           <small>{person.email}</small>
           {details.length > 0 && <small>{details.join(" · ")}</small>}
+          {person.erase_on && <small>Study data will be deleted on {dateOf(person.erase_on)}</small>}
+          {person.erased_on && <small>Study data was deleted on {dateOf(person.erased_on)}</small>}
         </span>
         <span className={ui.row}>
           {!person.active && <span className={`${ui.badge} ${ui.bad}`}>Switched off</span>}

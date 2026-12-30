@@ -216,6 +216,8 @@ def _account(action, old, new):
         changed.append(f"Role changed: {ROLES[old['role']]} → {ROLES[new['role']]}")
     if old["active"] != new["active"]:
         changed.append(f"Account switched {'on' if new['active'] else 'off'}")
+    if new.get("erased_at") and not old.get("erased_at"):
+        changed.append("Private study data deleted, 90 days after leaving")
     if old["firebase_uid"] != new["firebase_uid"]:
         changed.append("Connected to another sign-in account")
     return changed

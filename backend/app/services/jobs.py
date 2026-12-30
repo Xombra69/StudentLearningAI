@@ -15,12 +15,13 @@ from psycopg.errors import UniqueViolation
 from app import config
 from app.core.errors import NotFound, RuleError
 from app.database import db
-from app.services import push
+from app.services import departed, push
 from app.utils import clock, llm_client
 
 AI_JOBS_PER_DAY = 40
 KEEP_DAYS = 7           # finished jobs are deleted after this
 PUSH_EVERY = 10         # seconds between looking for messages to send
+TIDY_FIRST, TIDY_EVERY = 60, 3600      # seconds: the free server is rarely awake for long
 MAX_TRIES = 2           # a job interrupted twice is not started again
 log = logging.getLogger("uvicorn.error")
 # Reading files is slow, so it has a worker of its own: True for files, False for the rest
@@ -133,7 +134,8 @@ def run_next(files=None):
 
 
 class Worker:
-    """Threads beside the API: one reads files, one runs every other job, one sends messages."""
+    """Threads beside the API: one reads files, one runs every other job, one sends messages
+    and one deletes the study data of students who left long ago."""
 
     def __init__(self):
         self._stopping = threading.Event()
@@ -142,6 +144,7 @@ class Worker:
                          for files in _wake]
         self._threads.append(threading.Thread(target=self._send_messages, daemon=True,
                                               name="messages"))
+        self._threads.append(threading.Thread(target=self._tidy, daemon=True, name="tidy"))
 
     def start(self):
         recover()
@@ -163,6 +166,15 @@ class Worker:
                 push.send_waiting()
             except Exception as problem:
                 log.error("Messages could not be sent: %s", type(problem).__name__)
+
+    def _tidy(self):
+        pause = TIDY_FIRST
+        while not self._stopping.wait(pause):
+            pause = TIDY_EVERY
+            try:
+                departed.erase_due()
+            except Exception as problem:
+                log.error("Old study data could not be deleted: %s", type(problem).__name__)
 
     def _loop(self, files):
         while not self._stopping.is_set():

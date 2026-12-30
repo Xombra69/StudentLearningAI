@@ -279,6 +279,8 @@ export type Person = {
   year: number | null;
   roll_number: string | null;
   department: string;
+  erase_on: string | null; // when a departed student's study data will be deleted
+  erased_on: string | null;
 };
 
 export type NewPerson = Person & { email_sent: boolean };
