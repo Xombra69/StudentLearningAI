@@ -29,7 +29,7 @@ export default function Notifications() {
   return (
     <>
       <h1 className={ui.title}>Notifications</h1>
-      <p className={ui.lead}>New assignments and class quizzes, and results you can see now.</p>
+      <p className={ui.lead}>Announcements, new assignments and class quizzes, and results you can see now.</p>
       {data === null ? (
         error ? (
           <Problem text={error} onRetry={reload} />

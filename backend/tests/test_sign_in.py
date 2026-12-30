@@ -193,8 +193,10 @@ def test_each_role_only_reaches_its_own_requests(as_, server):
         blocked = {"Admin", "Teacher", "Student"} - {owner}
         if path.startswith("/jobs"):        # faculty have background jobs too
             blocked.remove("Teacher")
+        if path.startswith("/announcements"):       # everyone reads them, students never write
+            blocked = {"Student"}
         for method in methods:
-            for name in blocked:
+            for name in blocked if (path, method) != ("/announcements", "get") else ():
                 response = as_(name, method, path.replace("{", "").replace("}", ""))
                 assert response.status_code == 403, (name, method, path)
 

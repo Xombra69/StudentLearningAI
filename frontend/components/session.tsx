@@ -16,6 +16,8 @@ const SLOW = 5_000; // milliseconds before we explain the wait
 
 type Page = { href: string; icon: IconName; name: string };
 
+const ANNOUNCEMENTS: Page = { href: "/announcements", icon: "announcements", name: "Announcements" };
+
 const STUDENT_PAGES: Page[] = [
   { href: "/today", icon: "today", name: "Today" },
   { href: "/subjects", icon: "subjects", name: "Subjects" },
@@ -27,14 +29,16 @@ const STUDENT_PAGES: Page[] = [
   { href: "/quiz", icon: "quiz", name: "Quiz" },
   { href: "/progress", icon: "progress", name: "Progress" },
   { href: "/marks", icon: "marks", name: "Marks" },
+  ANNOUNCEMENTS,
 ];
 
-const FACULTY_PAGES: Page[] = [{ href: "/teaching", icon: "study", name: "My courses" }];
+const FACULTY_PAGES: Page[] = [{ href: "/teaching", icon: "study", name: "My courses" }, ANNOUNCEMENTS];
 
 const ADMIN_PAGES: Page[] = [
   { href: "/overview", icon: "progress", name: "Overview" },
   { href: "/people", icon: "people", name: "People" },
   { href: "/courses", icon: "subjects", name: "Courses" },
+  ANNOUNCEMENTS,
   { href: "/activity", icon: "notes", name: "Activity" },
 ];
 

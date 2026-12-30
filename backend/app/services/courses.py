@@ -75,7 +75,7 @@ def delete(admin_id, course_id):
             _find(conn, course_id)
             conn.execute("DELETE FROM app.courses WHERE id = %s", (course_id,))
     except ForeignKeyViolation:
-        raise RuleError("This course is in use. Remove its people and exams first.") from None
+        raise RuleError("This course is in use. Remove its people, exams and announcements first.") from None
 
 
 # ---- People of a course ----

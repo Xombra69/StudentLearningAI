@@ -245,6 +245,13 @@ class ClassQuizTimes(Request):
     closes_at: Annotated[datetime, AfterValidator(india_time)] | None = None
 
 
+class AnnouncementInput(Request):
+    """Without a course it goes to the whole college, which only administrators may do."""
+    course_id: RecordId | None = None
+    title: Title
+    body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+
+
 class Device(Request):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{10,200}$", description="Firebase installation ID")
 
@@ -363,6 +370,16 @@ class ActivityEntry(BaseModel):
 class Activity(BaseModel):
     entries: list[ActivityEntry]
     more: bool
+
+
+class Announcement(BaseModel):
+    id: int
+    course_id: int | None
+    course: str | None = Field(description="Null for the whole college")
+    title: str
+    body: str
+    author: str
+    created_at: str = Field(description="In UTC")
 
 
 class Notification(BaseModel):

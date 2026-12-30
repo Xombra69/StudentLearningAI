@@ -1,0 +1,11 @@
+.body {
+  max-width: 42rem;
+  margin-top: 0.75rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.about {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}

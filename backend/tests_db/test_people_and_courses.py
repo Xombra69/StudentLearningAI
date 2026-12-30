@@ -120,6 +120,24 @@ def test_faculty_cannot_sign_as_someone_else(acting, root, w, sql):
     refused(acting, w.teacher, errors.InsufficientPrivilege, sql, {**vars(w), "s3": s3, "add": None})
 
 
+COLLEGE_NEWS = ("INSERT INTO app.announcements (institution_id, course_id, author_id, title, body) "
+                "VALUES (%s, NULL, %s, 'x', 'x')")
+
+
+def test_only_administrators_write_to_the_whole_college(acting, root, w):
+    for who in ("teacher", "s1", "b_admin", "b_teacher"):
+        refused(acting, getattr(w, who), errors.InsufficientPrivilege, COLLEGE_NEWS,
+                (w.a, getattr(w, who)))
+    root(COLLEGE_NEWS, (w.a, w.admin))
+    for who, rows in (("s2", 1), ("teacher2", 1), ("admin", 2), ("b_admin", 0), ("b_student", 0)):
+        with acting(getattr(w, who)) as q:
+            assert q("SELECT 1 FROM app.announcements").rowcount == rows, who
+    with acting(w.s2) as q:
+        assert q("DELETE FROM app.announcements").rowcount == 0
+        assert q("SELECT author_name FROM app.announcements").fetchone()["author_name"] == "admin"
+    refused(acting, w.admin, errors.InsufficientPrivilege, "UPDATE app.announcements SET body = 'y'")
+
+
 def test_a_colleagues_edit_keeps_the_first_name(acting, root, w):
     w.add("course_faculty", institution_id=w.a, course_id=w.c1, faculty_id=w.teacher2)
     with acting(w.teacher2) as q:
