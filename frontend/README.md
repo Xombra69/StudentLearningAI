@@ -1,8 +1,6 @@
 # Study Assistant frontend
 
-Next.js + TypeScript, hosted on Vercel. It has an intro page, a sign-in page, and the
-Today, Subjects, Library, Planner, Study, Notes,
-Chat, Quiz, Progress and Marks pages, a profile bubble, with reminders on each, for students. Everything else is still to be built.
+Next.js + TypeScript, hosted on Vercel. Students, faculty and administrators each have their own pages.
 
 Run these inside `frontend/`:
 
@@ -19,14 +17,15 @@ While developing, the site expects the backend at http://localhost:8000. Start i
 | Folder | Purpose |
 |---|---|
 | `app/sign-in` | Signing in and asking for a new password |
-| `app/(app)` | Every signed-in page. `(student)` holds the ones only students see |
+| `app/(app)` | Every signed-in page. `(student)`, `(faculty)` and `(admin)` hold the ones only that role sees |
 | `components` | The menu and frame around signed-in pages, and shared styles |
+| `public/push-worker.js` | Shows messages, also when the site is closed |
+| `next.config.ts` | What the browser may load and contact. A new outside service must be added here |
 | `lib` | The backend's address, requests to it, slow jobs, and Firebase |
 
 ## Vercel settings
 
-Import the GitHub repository and set **Root Directory** to `frontend`. Vercel detects
-Next.js by itself. Set `NEXT_PUBLIC_API_URL` to the
-backend's address once it is online. Until then, the site says that sign-in is not open.
+See part 6 of [DEPLOYMENT.md](../DEPLOYMENT.md). Without `NEXT_PUBLIC_API_URL`, the site says that
+sign-in is not open.
 
 Never put a secret in a variable that starts with `NEXT_PUBLIC_`: visitors can read those.

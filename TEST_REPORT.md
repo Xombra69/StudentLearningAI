@@ -62,6 +62,20 @@ empty database. Supabase's free plan makes no backups itself. See `backend/READM
 - Without a setting, the AI model used was also its own backup, so when it was overloaded nothing
   answered. The default is now the model that the live server already uses.
 
+## Security review (step 10, 2026-12-30)
+
+No way was found to get in without an account or to see another person's records. Found and corrected:
+
+- A tiny harmful Word file could use up the server's memory or keep it busy without end. Files are now
+  measured before they are opened, and very long ones are refused.
+- Browsers are now told what the site may load and contact, not to show it inside another site, and
+  not to keep copies of personal records.
+- New passwords need at least 10 characters.
+
+What remains: `pillow`, installed with the search model's package, has a known flaw without a fix
+(GHSA-rr9w-vmjp-9cg9), which our code does not use. A harmful PDF could still delay other uploads.
+Apart from AI requests, there is no limit on how many requests one person sends.
+
 ## Not tested
 
 - Push messages on a real phone, and a scheduled reminder arriving on the live site

@@ -1,33 +1,20 @@
 # Backend (FastAPI)
 
-The Python API for the new website. It is not online yet, and uses a copy of the data in a
-Supabase test project.
+The Python API behind the website. It is online on Render, with its records and files in Supabase.
+To run it, see the main [README](../README.md). To set up Supabase, Firebase and Render, see
+[DEPLOYMENT.md](../DEPLOYMENT.md). This page explains how it works.
 
-## Set up once
+## Moving the old app's data
 
-From the `backend` folder:
-
-```
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements-dev.txt
-copy .env.example .env
-```
-
-Open `backend/.env` in VS Code and set `DATABASE_URL` to the Session pooler address of a
-**test** Supabase project. Then:
+Done on 2026-12-28, and not needed again. The new website is the one in use.
 
 ```
-.venv\Scripts\python scripts\setup_database.py
 .venv\Scripts\python scripts\move_data.py
 ```
 
-The first command creates the tables, and a restricted login for the API, which it saves as
-`APP_DATABASE_URL`. Only that login will go on the server. `DATABASE_URL` can change everything,
-so it stays on this computer.
-
-The second copies the Streamlit app's data, which is only read. It shows old and new numbers side
+This copies the Streamlit app's data, which is only read. It shows old and new numbers side
 by side, saves nothing if anything differs, and prints the student IDs to use. Add `--replace` to
-throw away the test copy and start again from the real data.
+throw away the copy and start again from the real data.
 
 Uploaded files stay in `backend/data/files` until you add the project's secret key to
 `backend/.env` as `SUPABASE_SECRET_KEY`. Then create the private bucket and move the files:
@@ -55,7 +42,7 @@ After this, `move_data.py --replace` refuses to throw away the test copy.
 
 On this computer only, `X-Test-Student` can still be used in place of signing in.
 
-## Run
+## Trying requests by hand
 
 ```
 .venv\Scripts\python -m uvicorn app.main:app --reload
@@ -65,15 +52,8 @@ Open http://localhost:8000/docs, click **Authorize** and enter a student ID that
 `move_data.py` printed.
 Press `Ctrl+C` in the terminal to stop.
 
-## Put it online
-
-`render.yaml` in the main folder tells Render how to run the API on its free plan. Render asks for
-four secrets: `APP_DATABASE_URL`, `SUPABASE_SECRET_KEY` and `GEMINI_API_KEY` from `backend/.env`,
-and `FIREBASE_ADMIN_JSON`, which is everything inside `firebase-admin.json`. Never give it
-`DATABASE_URL`: the API refuses to start with it there.
-
-The free server sleeps after 15 minutes without visitors and takes about a minute to wake. It
-forgets files on its own disk when it restarts, so an upload it was still reading must be repeated.
+The free server forgets files on its own disk when it restarts, so an upload it was still reading
+must be repeated.
 
 ## Test
 
@@ -122,7 +102,8 @@ add your own `GEMINI_API_KEY=` line, then restart the API. See what it used with
 
 ## Working now
 
-Sign-in with three roles, and administrators adding people and switching accounts off.
+Sign-in with three roles, courses, exams, marks, assignments, class quizzes, notifications, messages
+to phones and computers, and the administrator's totals and log.
 
 Everything the Streamlit app does except creating profiles, which are now accounts made by an
 administrator: today, next activity, subjects, exam plans, planner, library, notes with

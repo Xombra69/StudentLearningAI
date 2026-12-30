@@ -337,6 +337,14 @@ def test_first_administrator(server, answers, fake):
     assert signed_in.json()["role"] == "admin"
 
 
+def test_the_first_administrator_of_a_new_database(server, answers, fake):
+    answers("New College", "Head", "head@test.invalid")
+    script.main(["admin"])
+    assert [r["name"] for r in root("SELECT name FROM app.institutions")] == ["New College"]
+    signed_in = server.get("/account", headers={"Authorization": f"Bearer {token('uid-1')}"})
+    assert signed_in.json()["role"] == "admin"
+
+
 def test_a_moved_profile_gets_its_owners_address(server, sid, answers, fake):
     answers("owner@test.invalid")
     script.main(["student", str(sid)])

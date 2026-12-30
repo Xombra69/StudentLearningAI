@@ -32,6 +32,9 @@ def ask_email():
 
 def add_admin(conn):
     institutions = conn.execute("SELECT id, name FROM app.institutions ORDER BY id").fetchall()
+    if not institutions:
+        institutions = conn.execute("INSERT INTO app.institutions (name) VALUES (%s) "
+                                    "RETURNING id, name", (ask("Name of the college"),)).fetchall()
     if len(institutions) > 1:
         for row in institutions:
             print(f"  {row['id']}: {row['name']}")
