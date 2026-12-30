@@ -13,6 +13,7 @@ import {
 } from "react";
 import { api, ApiError, type Account } from "./api";
 import { auth } from "./firebase";
+import { turnOff } from "./push";
 
 type Request = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 type Session = { account: Account; request: Request };
@@ -31,7 +32,12 @@ export function useSession() {
   return session;
 }
 
+/** Messages stop on this device too, unless the backend takes too long to hear about it. */
 export async function leave() {
+  await Promise.race([
+    turnOff(request).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 4_000)),
+  ]);
   await signOut(auth());
 }
 

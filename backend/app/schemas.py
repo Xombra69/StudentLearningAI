@@ -245,6 +245,10 @@ class ClassQuizTimes(Request):
     closes_at: Annotated[datetime, AfterValidator(india_time)] | None = None
 
 
+class Device(Request):
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{10,200}$", description="Firebase installation ID")
+
+
 class NotificationsRead(Request):
     up_to: RecordId
 

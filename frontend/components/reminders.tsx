@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef } from "react";
 import type { Notifications, Today } from "@/lib/api";
 import { plural } from "@/lib/dates";
-import { CHANGED } from "@/lib/session";
+import { keepPush } from "@/lib/push";
+import { CHANGED, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 import Dropdown from "./dropdown";
 import styles from "./reminders.module.css";
@@ -17,11 +18,17 @@ export default function Reminders({ path }: { path: string }) {
     reloadToday();
     reloadNews();
   }, [reloadToday, reloadNews]);
+  const { account, request } = useSession();
 
   useEffect(() => {
     window.addEventListener(CHANGED, reload);
     return () => window.removeEventListener(CHANGED, reload);
   }, [reload]);
+
+  useEffect(() => {
+    // Not important enough to disturb anyone. The next visit tries again
+    keepPush(account.id, request).catch(() => {});
+  }, [account.id, request]);
 
   // Opening another page checks again
   const shownOn = useRef(path);

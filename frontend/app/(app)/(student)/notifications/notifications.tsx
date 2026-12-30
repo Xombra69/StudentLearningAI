@@ -9,6 +9,7 @@ import type { Notifications as Info } from "@/lib/api";
 import { fromUtc } from "@/lib/dates";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
+import Push from "./push";
 
 export default function Notifications() {
   const { request } = useSession();
@@ -52,6 +53,7 @@ export default function Notifications() {
           </ul>
         </section>
       )}
+      <Push />
     </>
   );
 }

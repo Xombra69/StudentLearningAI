@@ -52,6 +52,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(llm_client.genai, "Client", no_gemini)
     monkeypatch.setattr(firebase, "settings", lambda: {"project_id": "test-project"})
     monkeypatch.setattr(firebase, "call", no_firebase)
+    monkeypatch.setattr(firebase, "push", no_firebase)
     monkeypatch.setattr(firebase, "_get_certs", no_firebase)
     database.empty()
     return tmp_path

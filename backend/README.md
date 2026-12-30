@@ -128,9 +128,18 @@ Everything the Streamlit app does except creating profiles, which are now accoun
 administrator: today, next activity, subjects, exam plans, planner, library, notes with
 highlights, chat, quizzes and progress.
 
-## Not built yet
+## Push messages
 
-Push messages to phones (step 8, part 2).
+A thread beside the API sends new notifications to students who turned messages on, through
+Firebase. Reminders that depend on the time (a study session, or what is due tomorrow) are made by
+the database itself. On Supabase, turn that on once, after `alembic upgrade head`:
+
+```
+.venv\Scripts\python scripts\setup_reminders.py https://address-of-the-api
+```
+
+It runs every five minutes, also while the free server sleeps, and wakes the server only when a
+message is waiting. The same command with `off` stops it.
 
 ## Memory
 

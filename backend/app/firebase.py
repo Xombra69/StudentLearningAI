@@ -19,6 +19,7 @@ CERTS_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@syste
 API = "https://identitytoolkit.googleapis.com"
 SCOPES = ["https://www.googleapis.com/auth/identitytoolkit",
           "https://www.googleapis.com/auth/cloud-platform"]
+PUSH = "https://fcm.googleapis.com"
 CLOCK_SKEW = 10             # seconds our clock may differ from Google's
 RETRY_CERTS = 60            # seconds before an unknown key makes us ask Google again
 
@@ -29,6 +30,10 @@ class NotSignedIn(Exception):
 
 class FirebaseError(Exception):
     """Firebase could not do what was asked. Holds only Firebase's short error code."""
+
+
+class DeadDevice(Exception):
+    """This browser no longer accepts messages."""
 
 
 @lru_cache(maxsize=1)
@@ -148,6 +153,27 @@ def set_disabled(uid, disabled):
 def send_password_email(email):
     """Firebase sends a link for choosing a password."""
     _accounts(":sendOobCode", {"requestType": "PASSWORD_RESET", "email": email})
+
+
+# ---- Push messages ----
+
+def push(device, data, wait=3600):
+    """Send a message to one browser. public/push-worker.js on the website shows it.
+
+    wait is how many seconds it stays valid while the device is off."""
+    try:
+        response = httpx.post(
+            f"{PUSH}/v1/projects/{settings()['project_id']}/messages:send", timeout=20,
+            headers={"Authorization": f"Bearer {_access_token()}"},
+            json={"message": {"fid": device, "data": data, "webpush": {
+                "headers": {"TTL": str(wait), "Urgency": "high"}}}})
+    except (httpx.HTTPError, GoogleAuthError) as error:
+        raise FirebaseError(type(error).__name__) from error
+    if response.is_success:
+        return
+    if response.status_code == 404 or "SENDER_ID_MISMATCH" in response.text:
+        raise DeadDevice
+    raise FirebaseError(f"status {response.status_code}")
 
 
 def turn_off_sign_up():

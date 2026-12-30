@@ -15,10 +15,12 @@ from psycopg.errors import UniqueViolation
 from app import config
 from app.core.errors import NotFound, RuleError
 from app.database import db
+from app.services import push
 from app.utils import clock, llm_client
 
 AI_JOBS_PER_DAY = 40
 KEEP_DAYS = 7           # finished jobs are deleted after this
+PUSH_EVERY = 10         # seconds between looking for messages to send
 MAX_TRIES = 2           # a job interrupted twice is not started again
 log = logging.getLogger("uvicorn.error")
 # Reading files is slow, so it has a worker of its own: True for files, False for the rest
@@ -131,13 +133,15 @@ def run_next(files=None):
 
 
 class Worker:
-    """Two threads beside the API: one reads files, the other runs every other job."""
+    """Threads beside the API: one reads files, one runs every other job, one sends messages."""
 
     def __init__(self):
         self._stopping = threading.Event()
         self._threads = [threading.Thread(target=self._loop, args=(files,), daemon=True,
                                           name="files" if files else "jobs")
                          for files in _wake]
+        self._threads.append(threading.Thread(target=self._send_messages, daemon=True,
+                                              name="messages"))
 
     def start(self):
         recover()
@@ -152,6 +156,13 @@ class Worker:
         deadline = time.monotonic() + 5
         for thread in self._threads:
             thread.join(timeout=max(0, deadline - time.monotonic()))
+
+    def _send_messages(self):
+        while not self._stopping.wait(PUSH_EVERY):
+            try:
+                push.send_waiting()
+            except Exception as problem:
+                log.error("Messages could not be sent: %s", type(problem).__name__)
 
     def _loop(self, files):
         while not self._stopping.is_set():

@@ -121,3 +121,14 @@ def test_notifications_can_only_be_marked_as_read(acting, w):
                 "VALUES (%s, %s, 'x', 'x', 'x')", (w.a, w.s1))
     refused(acting, w.teacher, errors.InsufficientPrivilege,
             "SELECT app.notify_student(%s, 'x', %s, 'x', 'x', '/x', 'x')", (w.s1, w.c1))
+
+
+def test_devices_and_messages_are_protected(acting, w):
+    refused(acting, w.s1, errors.InsufficientPrivilege,
+            "INSERT INTO app.device_tokens (institution_id, user_id, token) VALUES (%s, %s, 'x')",
+            (w.a, w.s1))
+    refused(acting, w.teacher, errors.InsufficientPrivilege, "SELECT app.register_device('x')")
+    refused(acting, None, errors.InsufficientPrivilege, "SELECT app.register_device('x')")
+    for sql in ("SELECT app.make_reminders()", "SELECT * FROM app.waiting_pushes",
+                "UPDATE app.notifications SET pushed_at = NULL"):
+        refused(acting, w.s1, errors.InsufficientPrivilege, sql)
