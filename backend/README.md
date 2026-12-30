@@ -128,6 +128,26 @@ Everything the Streamlit app does except creating profiles, which are now accoun
 administrator: today, next activity, subjects, exam plans, planner, library, notes with
 highlights, chat, quizzes and progress.
 
+## Backups
+
+Supabase's free plan makes no backups, so save one yourself, for example every week:
+
+```
+.venv\Scripts\python scripts\backup.py save
+```
+
+It goes to `data/backups`, which Git ignores. It holds everybody's personal records, so keep it
+private, copy it somewhere safe and delete old ones. To check that a backup works, restore it into
+a temporary database on this computer:
+
+```
+.venv\Scripts\python scripts\backup.py practise data\backups\NAME.zip
+```
+
+After losing everything: make a new Supabase project, put its addresses and key in `.env`, then run
+`scripts\setup_database.py` (it makes the tables), `scripts\setup_storage.py` and
+`scripts\backup.py restore`, and `scripts\setup_reminders.py` last. Passwords are kept by Firebase.
+
 ## Push messages
 
 A thread beside the API sends new notifications to students who turned messages on, through
