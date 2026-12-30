@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useState, type SyntheticEvent } from "react";
 import admin from "@/components/admin.module.css";
 import Section from "@/components/section";
 import ui from "@/components/ui.module.css";
@@ -23,7 +23,7 @@ const STATES = {
 
 type Props = { course: TaughtCourse; onChange: () => void };
 
-function NewQuiz({ course, onChange }: Props) {
+function NewQuiz({ course, onMade }: { course: TaughtCourse; onMade: (id: string) => void }) {
   const { request } = useSession();
   const job = useJob<{ quiz_id: string }>("class-quiz", String(course.id));
   const [withAi, setWithAi] = useState(true);
@@ -34,8 +34,8 @@ function NewQuiz({ course, onChange }: Props) {
   useEffect(() => {
     if (!result) return;
     forget();
-    onChange();
-  }, [forget, onChange, result]);
+    onMade(result.quiz_id);
+  }, [forget, onMade, result]);
 
   async function make(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,10 +63,10 @@ function NewQuiz({ course, onChange }: Props) {
     job.clear();
     setBusy(true);
     try {
-      await request<TaughtQuiz>(`/teaching/courses/${course.id}/quizzes`, "POST", { topic });
+      const made = await request<TaughtQuiz>(`/teaching/courses/${course.id}/quizzes`, "POST", { topic });
       form.reset();
-      setMessage({ ok: true, text: "Added as a draft. Open it in the list above to write the questions." });
-      onChange();
+      setMessage({ ok: true, text: "Added as a draft. It is open in the list above, ready for your questions." });
+      onMade(made.id);
     } catch (problem) {
       setMessage({ ok: false, text: explain(problem) });
     }
@@ -125,7 +125,7 @@ function NewQuiz({ course, onChange }: Props) {
         {job.working
           ? "This can take a minute or two. You can use the rest of the page meanwhile."
           : result
-            ? "Your draft is ready in the list above. Check every question before you open it."
+            ? "Your draft is open in the list above. Check every question before you open it for students."
             : message.ok && message.text}
       </p>
       <p role="alert" className={ui.problem}>
@@ -145,6 +145,15 @@ function about(quiz: TaughtQuizSummary) {
 }
 
 export default function Quizzes({ course, onChange }: Props) {
+  const [newest, setNewest] = useState("");
+  const made = useCallback(
+    (id: string) => {
+      setNewest(id); // first, so that it appears in the list already open
+      onChange();
+    },
+    [onChange],
+  );
+
   return (
     <>
       <p className={ui.small}>
@@ -165,14 +174,18 @@ export default function Quizzes({ course, onChange }: Props) {
                 {quiz.state !== "draft" && ` · ${quiz.handed_in} of ${course.students} handed in`}
               </span>
             </div>
-            <Section keep={quiz.state === "draft"} title={quiz.state === "draft" ? `Edit ${quiz.topic}` : `Manage ${quiz.topic}`}>
+            <Section
+              keep={quiz.state === "draft"}
+              start={quiz.id === newest}
+              title={quiz.state === "draft" ? `Edit ${quiz.topic}` : `Manage ${quiz.topic}`}
+            >
               <QuizPanel id={quiz.id} onChange={onChange} />
             </Section>
           </li>
         ))}
       </ul>
       <h3 className={admin.part}>New class quiz</h3>
-      <NewQuiz course={course} onChange={onChange} />
+      <NewQuiz course={course} onMade={made} />
     </>
   );
 }
