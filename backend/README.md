@@ -130,7 +130,7 @@ highlights, chat, quizzes and progress.
 
 ## Not built yet
 
-Notifications (step 8).
+Push messages to phones (step 8, part 2).
 
 ## Memory
 

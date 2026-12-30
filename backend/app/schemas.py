@@ -245,6 +245,10 @@ class ClassQuizTimes(Request):
     closes_at: Annotated[datetime, AfterValidator(india_time)] | None = None
 
 
+class NotificationsRead(Request):
+    up_to: RecordId
+
+
 # ---- Responses ----
 
 class Account(BaseModel):
@@ -355,6 +359,21 @@ class ActivityEntry(BaseModel):
 class Activity(BaseModel):
     entries: list[ActivityEntry]
     more: bool
+
+
+class Notification(BaseModel):
+    id: int
+    kind: str
+    title: str
+    body: str
+    link: str | None
+    created_at: str = Field(description="In UTC")
+    read: bool
+
+
+class Notifications(BaseModel):
+    unread: int
+    items: list[Notification]
 
 
 class Job(BaseModel):

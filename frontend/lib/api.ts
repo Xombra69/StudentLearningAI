@@ -243,6 +243,19 @@ export type FilesAdded = { files: { name: string; added: boolean; message: strin
 
 export type LibraryFile = { name: string; kind: string; size: number; subject_id: number };
 
+export type Notifications = {
+  unread: number;
+  items: {
+    id: number;
+    kind: string;
+    title: string;
+    body: string;
+    link: string | null;
+    created_at: string;
+    read: boolean;
+  }[];
+};
+
 // ---- For administrators ----
 
 export type Person = {

@@ -114,6 +114,8 @@ def w(admin_conn):
                     score=0, total=1)
     add("attempt_answers", institution_id=w.a, attempt_id=w.attempt, student_id=w.s1, position=1,
         question="?", given_answer="b", correct_answer="a", is_correct=False)
+    # The records above also made notifications. Keep one, as for every other private record
+    q("DELETE FROM notifications WHERE user_id = %s AND unique_key <> 'k'", (w.s1,))
     return w
 
 

@@ -107,3 +107,17 @@ def test_deleting_a_subject_keeps_tasks_and_quizzes(acting, w):
             "documents": 0, "document_chunks": 0, "tasks": 1}
         row = q("SELECT subject_id, owner_id FROM app.quizzes WHERE id = %s", (w.practice,)).fetchone()
         assert (row["subject_id"], row["owner_id"]) == (None, w.s1)
+
+
+def test_notifications_can_only_be_marked_as_read(acting, w):
+    with acting(w.s1) as q:
+        assert q("UPDATE app.notifications SET read_at = now()").rowcount == 1
+    with acting(w.s2) as q:
+        assert q("UPDATE app.notifications SET read_at = now()").rowcount == 0
+    refused(acting, w.s1, errors.InsufficientPrivilege, "UPDATE app.notifications SET title = 'x'")
+    for who in ("s1", "teacher"):
+        refused(acting, getattr(w, who), errors.InsufficientPrivilege,
+                "INSERT INTO app.notifications (institution_id, user_id, kind, title, unique_key) "
+                "VALUES (%s, %s, 'x', 'x', 'x')", (w.a, w.s1))
+    refused(acting, w.teacher, errors.InsufficientPrivilege,
+            "SELECT app.notify_student(%s, 'x', %s, 'x', 'x', '/x', 'x')", (w.s1, w.c1))
