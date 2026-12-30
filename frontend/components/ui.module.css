@@ -74,7 +74,7 @@
 
 .primary {
   border-color: var(--primary);
-  color: var(--background);
+  color: var(--on-primary);
   background: var(--primary);
   font-weight: 600;
 }
@@ -215,6 +215,15 @@
   color: var(--text);
 }
 
+.link {
+  border: 0;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .today {
   font-size: 1rem;
 }
@@ -258,7 +267,7 @@
 
 .chips label:has(:checked) {
   border-color: var(--primary);
-  color: var(--background);
+  color: var(--on-primary);
   background: var(--primary);
   font-weight: 600;
 }

@@ -1,39 +1,41 @@
 "use client";
 
-import { signOut } from "firebase/auth";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
-import { auth } from "@/lib/firebase";
-import { SessionProvider, useAccount } from "@/lib/session";
-import ProfileLink from "./profile-link";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { leave, SessionProvider, useAccount } from "@/lib/session";
+import Icon, { type IconName } from "./icon";
+import Logo from "./logo";
+import ProfileBubble from "./profile-bubble";
 import Reminders from "./reminders";
 import { Problem } from "./ui";
+import ui from "./ui.module.css";
 import styles from "./session.module.css";
 
 const SLOW = 5_000; // milliseconds before we explain the wait
 
-const STUDENT_PAGES = [
-  { href: "/today", name: "Today" },
-  { href: "/subjects", name: "Subjects" },
-  { href: "/library", name: "Library" },
-  { href: "/planner", name: "Planner" },
-  { href: "/study", name: "Study" },
-  { href: "/notes", name: "Notes" },
-  { href: "/chat", name: "Chat" },
-  { href: "/quiz", name: "Quiz" },
-  { href: "/progress", name: "Progress" },
-  { href: "/marks", name: "Marks" },
+type Page = { href: string; icon: IconName; name: string };
+
+const STUDENT_PAGES: Page[] = [
+  { href: "/today", icon: "today", name: "Today" },
+  { href: "/subjects", icon: "subjects", name: "Subjects" },
+  { href: "/library", icon: "library", name: "Library" },
+  { href: "/planner", icon: "planner", name: "Planner" },
+  { href: "/study", icon: "study", name: "Study" },
+  { href: "/notes", icon: "notes", name: "Notes" },
+  { href: "/chat", icon: "chat", name: "Chat" },
+  { href: "/quiz", icon: "quiz", name: "Quiz" },
+  { href: "/progress", icon: "progress", name: "Progress" },
+  { href: "/marks", icon: "marks", name: "Marks" },
 ];
 
-const FACULTY_PAGES = [{ href: "/teaching", name: "My courses" }];
+const FACULTY_PAGES: Page[] = [{ href: "/teaching", icon: "study", name: "My courses" }];
 
-const ADMIN_PAGES = [
-  { href: "/overview", name: "Overview" },
-  { href: "/people", name: "People" },
-  { href: "/courses", name: "Courses" },
-  { href: "/activity", name: "Activity" },
+const ADMIN_PAGES: Page[] = [
+  { href: "/overview", icon: "progress", name: "Overview" },
+  { href: "/people", icon: "people", name: "People" },
+  { href: "/courses", icon: "subjects", name: "Courses" },
+  { href: "/activity", icon: "notes", name: "Activity" },
 ];
 
 const PAGES = { student: STUDENT_PAGES, faculty: FACULTY_PAGES, admin: ADMIN_PAGES };
@@ -59,10 +61,42 @@ export default function Session({ children }: { children: ReactNode }) {
   const path = usePathname();
   const account = view.kind === "ready" ? view.account : null;
 
+  // Only matters on small screens. On large ones the menu is always there
+  const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const opener = menuButton.current;
+    const large = window.matchMedia("(min-width: 60rem)");
+    const close = () => setOpen(false);
+    const escape = (event: KeyboardEvent) => event.key === "Escape" && close();
+    closeButton.current?.focus();
+    large.addEventListener("change", close);
+    window.addEventListener("keydown", escape);
+    return () => {
+      large.removeEventListener("change", close);
+      window.removeEventListener("keydown", escape);
+      opener?.focus();
+    };
+  }, [open]);
+
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <Image src="/logo.svg" alt="Study Assistant" width={240} height={40} priority />
+    <div className={styles.shell}>
+      <div className={open ? `${styles.side} ${styles.open}` : styles.side}>
+        <div className={styles.brand}>
+          <Logo />
+          <button
+            ref={closeButton}
+            type="button"
+            aria-label="Close menu"
+            className={styles.iconButton}
+            onClick={() => setOpen(false)}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
         {account && (
           <nav aria-label="Pages" className={styles.nav}>
             {PAGES[account.role].map((page) => (
@@ -70,35 +104,49 @@ export default function Session({ children }: { children: ReactNode }) {
                 key={page.href}
                 href={page.href}
                 aria-current={path === page.href ? "page" : undefined}
+                onClick={() => setOpen(false)}
               >
+                <Icon name={page.icon} />
                 {page.name}
               </Link>
             ))}
-            {account.role === "student" && (
-              <SessionProvider account={account}>
-                <ProfileLink current={path === "/profile"} />
-              </SessionProvider>
-            )}
           </nav>
         )}
-        <div className={styles.right}>
-          {account?.role === "student" && (
-            <SessionProvider account={account}>
-              <Reminders path={path} />
-            </SessionProvider>
-          )}
-          <button type="button" onClick={() => signOut(auth())} className={styles.signOut}>
-            Sign out
+      </div>
+      {open && <div className={styles.shade} onClick={() => setOpen(false)} />}
+      <div className={styles.content} inert={open}>
+        <header className={styles.top}>
+          <button
+            ref={menuButton}
+            type="button"
+            aria-label="Open menu"
+            aria-expanded={open}
+            className={styles.iconButton}
+            onClick={() => setOpen(true)}
+          >
+            <Icon name="menu" />
           </button>
-        </div>
-      </header>
-      <main aria-busy={view.kind === "loading"}>
-        {view.kind === "loading" && <Loading />}
-        {view.kind === "problem" && (
-          <Problem text={view.text} onRetry={view.canRetry ? retry : undefined} />
-        )}
-        {account && <SessionProvider account={account}>{children}</SessionProvider>}
-      </main>
+          <div className={styles.right}>
+            {account ? (
+              <SessionProvider account={account}>
+                {account.role === "student" && <Reminders path={path} />}
+                <ProfileBubble path={path} />
+              </SessionProvider>
+            ) : (
+              <button type="button" onClick={leave} className={ui.button}>
+                Sign out
+              </button>
+            )}
+          </div>
+        </header>
+        <main aria-busy={view.kind === "loading"}>
+          {view.kind === "loading" && <Loading />}
+          {view.kind === "problem" && (
+            <Problem text={view.text} onRetry={view.canRetry ? retry : undefined} />
+          )}
+          {account && <SessionProvider account={account}>{children}</SessionProvider>}
+        </main>
+      </div>
     </div>
   );
 }

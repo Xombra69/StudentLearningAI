@@ -5,6 +5,3 @@ export const AVATARS: Record<string, { picture: string; name: string }> = {
   moon: { picture: "🌙", name: "Moon" },
   owl: { picture: "🦉", name: "Owl" },
 };
-
-/** Sent when the student changes their picture, so that the menu shows the new one. */
-export const PROFILE_CHANGED = "profile-changed";

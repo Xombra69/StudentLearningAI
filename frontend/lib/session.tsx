@@ -31,6 +31,10 @@ export function useSession() {
   return session;
 }
 
+export async function leave() {
+  await signOut(auth());
+}
+
 /** Words for a problem that are safe to show. */
 export function explain(error: unknown) {
   return error instanceof ApiError ? error.message : "Something went wrong. Try again.";

@@ -1,0 +1,128 @@
+.button {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  border-radius: 999px;
+}
+
+.name {
+  max-width: 12rem;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picture {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 2px solid var(--ring);
+  border-radius: 50%;
+  background: var(--bubble);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .picture {
+    transition: transform 0.2s;
+  }
+
+  .button:hover .picture {
+    transform: scale(1.08);
+  }
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.avatars,
+.themes {
+  display: flex;
+  gap: 0.5rem;
+  border: 0;
+}
+
+.avatars legend,
+.themes legend {
+  margin-bottom: 0.35rem;
+}
+
+.avatars label,
+.themes label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--border);
+  cursor: pointer;
+}
+
+.avatars label {
+  width: 2.9rem;
+  height: 2.9rem;
+  border-radius: 50%;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.themes label {
+  flex: 1;
+  min-height: 2.75rem;
+  border-radius: 10px;
+}
+
+/* The whole shape can be clicked. The real button is still there for the keyboard */
+.avatars input,
+.themes input {
+  position: absolute;
+  opacity: 0;
+}
+
+.avatars label:has(:checked),
+.themes label:has(:checked) {
+  border-color: var(--primary);
+  background: var(--background);
+}
+
+.themes label:has(:checked) {
+  font-weight: 600;
+}
+
+.avatars label:has(:focus-visible),
+.themes label:has(:focus-visible) {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.limit {
+  display: flex;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.limit label {
+  flex: 1;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Phones show the picture only. Screen readers still get the name */
+@media (max-width: 40rem) {
+  .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}

@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect } from "react";
+import { openProfile } from "@/components/profile-bubble";
 import { Problem, TodayBar } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { Schedule, StudySession, Subject, Task, Today } from "@/lib/api";
@@ -47,7 +47,11 @@ export default function Planner() {
       <h1 className={ui.title}>Study planner</h1>
       <p className={ui.lead}>
         Add your deadlines, and I&apos;ll build a timetable of 25-minute sessions with breaks, inside
-        your daily limit. You can change the limit in your <Link href="/profile">profile</Link>.
+        your daily limit. You can change the limit in your{" "}
+        <button type="button" className={ui.link} onClick={openProfile}>
+          profile
+        </button>
+        .
       </p>
       {today.data && <TodayBar today={today.data} />}
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
+import Logo from "@/components/logo";
 import { signInIsOpen } from "@/lib/config";
 import SignInForm from "./sign-in-form";
 import styles from "./sign-in.module.css";
@@ -11,7 +11,7 @@ export default function SignInPage() {
   return (
     <div className={styles.page}>
       <Link href="/" className={styles.logo}>
-        <Image src="/logo.svg" alt="Study Assistant home" width={240} height={40} priority />
+        <Logo label="Study Assistant home" />
       </Link>
       <main className={styles.card}>
         <h1>Sign in</h1>

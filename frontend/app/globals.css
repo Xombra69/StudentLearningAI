@@ -7,9 +7,45 @@
   --text: #e8eef9;
   --muted: #a9b6d3;
   --primary: #4c8dff;
+  --on-primary: #0b1020;
   --field: #64749f;
   --problem: #ff9b9b;
   --success: #7fdca4;
+  --notice: #ffd54f;
+  --side: #0e1426;
+  --hover: #1b2646;
+  --ring: #a9c7ff;
+  --bubble: linear-gradient(135deg, #1b2a55, #2d2a66);
+  --shadow: rgb(0 0 0 / 45%);
+  --icon: var(--text);
+  --active: linear-gradient(90deg, #2b4fa8, #3b6fe0);
+  --logo-from: #3b6fe0;
+  --logo-to: #7b5cff;
+}
+
+/* White, orange and purple. Chosen in the profile bubble, see lib/theme.ts */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #fffdfb;
+  --surface: #ffffff;
+  --border: #e6dcf2;
+  --text: #2a1a3e;
+  --muted: #635475;
+  --primary: #ee6510;
+  --on-primary: #1f1030;
+  --field: #8b7bb0;
+  --problem: #b3202c;
+  --success: #1c6b3c;
+  --notice: #855600;
+  --side: #fff8f1;
+  --hover: #f1e8fd;
+  --ring: #7c3aed;
+  --bubble: linear-gradient(135deg, #ffe3cc, #eadcff);
+  --shadow: rgb(42 26 62 / 18%);
+  --icon: #7c3aed;
+  --active: linear-gradient(90deg, #cf4708, #7c3aed);
+  --logo-from: #ea580c;
+  --logo-to: #7c3aed;
 }
 
 :focus-visible {
@@ -30,4 +66,25 @@ body {
   font-family: "Source Sans Pro", "Segoe UI", system-ui, sans-serif;
   font-size: 1.125rem;
   line-height: 1.6;
+}
+
+/* Drawn by us: browsers pick a dark track beside a light orange, and an empty bar looks full */
+progress {
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--border);
+}
+
+progress::-webkit-progress-value {
+  background: var(--primary);
+}
+
+progress::-moz-progress-bar {
+  background: var(--primary);
 }

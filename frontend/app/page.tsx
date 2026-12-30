@@ -1,5 +1,5 @@
-import Image from "next/image";
 import Link from "next/link";
+import Logo from "@/components/logo";
 import { signInIsOpen } from "@/lib/config";
 import styles from "./page.module.css";
 
@@ -17,7 +17,7 @@ export default function Home() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <Image src="/logo.svg" alt="Study Assistant" width={240} height={40} priority />
+        <Logo />
         {signInIsOpen && (
           <Link href="/sign-in" className={styles.signIn}>
             Sign in

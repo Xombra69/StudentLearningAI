@@ -6,6 +6,7 @@ import type { Notifications, Today } from "@/lib/api";
 import { plural } from "@/lib/dates";
 import { CHANGED } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
+import Dropdown from "./dropdown";
 import styles from "./reminders.module.css";
 
 /** What needs attention, on every page. Checked every minute and after every change. */
@@ -16,23 +17,17 @@ export default function Reminders({ path }: { path: string }) {
     reloadToday();
     reloadNews();
   }, [reloadToday, reloadNews]);
-  const box = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     window.addEventListener(CHANGED, reload);
     return () => window.removeEventListener(CHANGED, reload);
   }, [reload]);
 
-  function close() {
-    if (box.current) box.current.open = false;
-  }
-
-  // Opening another page closes the list and checks again
+  // Opening another page checks again
   const shownOn = useRef(path);
   useEffect(() => {
     if (shownOn.current === path) return;
     shownOn.current = path;
-    close();
     reload();
   }, [path, reload]);
 
@@ -40,44 +35,27 @@ export default function Reminders({ path }: { path: string }) {
   const unread = news?.unread ?? 0;
   const count = reminders.length + unread;
   return (
-    <details
-      ref={box}
-      className={styles.reminders}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || !box.current?.open) return;
-        close();
-        box.current.querySelector("summary")?.focus();
-      }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) close();
-      }}
+    <Dropdown
+      path={path}
+      buttonClass={count > 0 ? `${styles.button} ${styles.some}` : styles.button}
+      button={count > 0 ? `Reminders (${count})` : data ? "No reminders" : "Reminders"}
     >
-      <summary className={count > 0 ? styles.some : undefined}>
-        {count > 0
-          ? `Reminders (${count})`
-          : data
-            ? "No reminders"
-            : "Reminders"}
-      </summary>
-      {/* Can hold the focus, so that a click inside does not close it */}
-      <div tabIndex={-1}>
-        {unread > 0 && (
-          <Link href="/notifications">
-            {plural(unread, "new notification")}: {news?.items[0].title}
-          </Link>
-        )}
-        {reminders.length > 0 ? (
-          <ul>
-            {reminders.map((reminder) => (
-              <li key={reminder}>{reminder}</li>
-            ))}
-          </ul>
-        ) : unread > 0 ? null : (
-          <p>{data ? "Nothing needs your attention now." : "Checking…"}</p>
-        )}
-        <Link href="/planner">Open Planner</Link>
-        {unread === 0 && <Link href="/notifications">All notifications</Link>}
-      </div>
-    </details>
+      {unread > 0 && (
+        <Link className={styles.link} href="/notifications">
+          {plural(unread, "new notification")}: {news?.items[0].title}
+        </Link>
+      )}
+      {reminders.length > 0 ? (
+        <ul className={styles.list}>
+          {reminders.map((reminder) => (
+            <li key={reminder}>{reminder}</li>
+          ))}
+        </ul>
+      ) : unread > 0 ? null : (
+        <p>{data ? "Nothing needs your attention now." : "Checking…"}</p>
+      )}
+      <Link className={styles.link} href="/planner">Open Planner</Link>
+      {unread === 0 && <Link className={styles.link} href="/notifications">All notifications</Link>}
+    </Dropdown>
   );
 }

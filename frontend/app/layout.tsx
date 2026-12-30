@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { APPLY_THEME } from "@/lib/apply-theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,7 +13,11 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    // The script changes <html> before React starts, which React would otherwise report
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: APPLY_THEME }} />
+      </head>
       <body>{children}</body>
     </html>
   );
