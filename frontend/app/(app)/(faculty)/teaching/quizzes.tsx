@@ -1,27 +1,26 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type SyntheticEvent } from "react";
 import admin from "@/components/admin.module.css";
+import { Row, Rows } from "@/components/row";
 import Section from "@/components/section";
 import ui from "@/components/ui.module.css";
 import type { TaughtCourse, TaughtQuiz, TaughtQuizSummary } from "@/lib/api";
 import { dayAndTime, plural } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
 import { useJob } from "@/lib/use-job";
-import QuizPanel from "./quiz-panel";
 
 const SIZES = [5, 10, 15];
 const TYPES = ".pdf,.docx,.txt,.md";
 const MOST_BYTES = 10 * 1024 * 1024;
-const STATES = {
+export const STATES = {
   draft: "Draft, not published",
   scheduled: "Not open yet",
   open: "Open",
   closed: "Closed",
   released: "Results released",
 };
-
-type Props = { course: TaughtCourse; onChange: () => void };
 
 function NewQuiz({ course, onMade }: { course: TaughtCourse; onMade: (id: string) => void }) {
   const { request } = useSession();
@@ -65,7 +64,6 @@ function NewQuiz({ course, onMade }: { course: TaughtCourse; onMade: (id: string
     try {
       const made = await request<TaughtQuiz>(`/teaching/courses/${course.id}/quizzes`, "POST", { topic });
       form.reset();
-      setMessage({ ok: true, text: "Added as a draft. It is open in the list above, ready for your questions." });
       onMade(made.id);
     } catch (problem) {
       setMessage({ ok: false, text: explain(problem) });
@@ -124,9 +122,7 @@ function NewQuiz({ course, onMade }: { course: TaughtCourse; onMade: (id: string
       <p role="status" className={message.ok && !job.working ? ui.success : ui.small}>
         {job.working
           ? "This can take a minute or two. You can use the rest of the page meanwhile."
-          : result
-            ? "Your draft is open in the list above. Check every question before you publish it."
-            : message.ok && message.text}
+          : message.ok && message.text}
       </p>
       <p role="alert" className={ui.problem}>
         {message.ok ? job.error : message.text}
@@ -135,7 +131,7 @@ function NewQuiz({ course, onMade }: { course: TaughtCourse; onMade: (id: string
   );
 }
 
-function about(quiz: TaughtQuizSummary) {
+export function about(quiz: TaughtQuizSummary) {
   const parts = [plural(quiz.questions, "question")];
   if (quiz.state === "scheduled" && quiz.opens_at) parts.push(`opens ${dayAndTime(quiz.opens_at)}`);
   if ((quiz.state === "open" || quiz.state === "scheduled") && quiz.closes_at) {
@@ -144,48 +140,24 @@ function about(quiz: TaughtQuizSummary) {
   return parts.join(" · ");
 }
 
-export default function Quizzes({ course, onChange }: Props) {
-  const [newest, setNewest] = useState("");
-  const made = useCallback(
-    (id: string) => {
-      setNewest(id); // first, so that it appears in the list already open
-      onChange();
-    },
-    [onChange],
-  );
-
+export default function Quizzes({ course }: { course: TaughtCourse }) {
+  const router = useRouter();
+  const open = useCallback((id: string) => router.push(`/class-quizzes?id=${id}`), [router]);
   return (
     <>
-      <p className={ui.small}>
-        Students see a quiz after you publish it, and hand it in once. They see their score and the
-        correct answers only after you close it and release the results. Class quizzes do not count for
-        the support list.
-      </p>
-      <ul className={admin.list}>
+      <Rows>
         {course.quizzes?.map((quiz) => (
-          <li key={quiz.id}>
-            <div className={admin.line}>
-              <span className={admin.who}>
-                {quiz.topic}
-                <small>{about(quiz)}</small>
-              </span>
-              <span className={`${ui.badge} ${quiz.state === "released" ? ui.good : ""}`}>
-                {STATES[quiz.state]}
-                {quiz.state !== "draft" && ` · ${quiz.handed_in} of ${course.students} handed in`}
-              </span>
-            </div>
-            <Section
-              keep={quiz.state === "draft"}
-              start={quiz.id === newest}
-              title={quiz.state === "draft" ? `Edit and publish ${quiz.topic}` : `Manage ${quiz.topic}`}
-            >
-              <QuizPanel id={quiz.id} onChange={onChange} />
-            </Section>
-          </li>
+          <Row key={quiz.id} href={`/class-quizzes?id=${quiz.id}`} name={quiz.topic} about={about(quiz)}>
+            <span className={`${ui.badge} ${quiz.state === "released" ? ui.good : ""}`}>
+              {STATES[quiz.state]}
+              {quiz.state !== "draft" && ` · ${quiz.handed_in} of ${course.students} handed in`}
+            </span>
+          </Row>
         ))}
-      </ul>
-      <h3 className={admin.part}>New class quiz</h3>
-      <NewQuiz course={course} onMade={made} />
+      </Rows>
+      <Section keep title="New quiz">
+        <NewQuiz course={course} onMade={open} />
+      </Section>
     </>
   );
 }

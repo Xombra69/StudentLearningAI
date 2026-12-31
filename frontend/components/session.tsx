@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { mayLeave } from "@/lib/unsaved";
 import { leave, SessionProvider, useAccount } from "@/lib/session";
 import Icon, { type IconName } from "./icon";
 import Logo from "./logo";
@@ -113,7 +114,7 @@ export default function Session({ children }: { children: ReactNode }) {
                 key={page.href}
                 href={page.href}
                 aria-current={path === page.href ? "page" : undefined}
-                onClick={() => setOpen(false)}
+                onClick={(event) => (mayLeave() ? setOpen(false) : event.preventDefault())}
               >
                 <Icon name={page.icon} />
                 {page.name}

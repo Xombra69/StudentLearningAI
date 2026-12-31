@@ -1,9 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, type SyntheticEvent } from "react";
 import admin from "@/components/admin.module.css";
+import Back from "@/components/back";
 import Confirm from "@/components/confirm";
-import Section from "@/components/section";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { TaughtQuiz } from "@/lib/api";
@@ -11,6 +12,7 @@ import { dayAndTime, plural } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 import QuizEditor from "./quiz-editor";
+import { STATES } from "./quizzes";
 import styles from "./teaching.module.css";
 
 function Questions({ quiz, handedIn }: { quiz: TaughtQuiz; handedIn: number }) {
@@ -122,10 +124,13 @@ function TimesForm({ quiz, busy, blocked, send }: TimesProps) {
   );
 }
 
+const BACK = "/class-quizzes";
+
 /** Everything about one class quiz. What is possible depends on how far it is. */
-export default function QuizPanel({ id, onChange }: { id: string; onChange: () => void }) {
+function Panel({ id }: { id: string }) {
+  const router = useRouter();
   const { request } = useSession();
-  const path = `/teaching/quizzes/${id}`;
+  const path = `/teaching/quizzes/${encodeURIComponent(id)}`;
   const { data: quiz, error, reload, update } = useLoad<TaughtQuiz>(path);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -141,7 +146,6 @@ export default function QuizPanel({ id, onChange }: { id: string; onChange: () =
     try {
       await work();
       setMessage({ ok: true, text: done });
-      onChange();
     } catch (problem) {
       setMessage({ ok: false, text: explain(problem) });
     }
@@ -158,53 +162,8 @@ export default function QuizPanel({ id, onChange }: { id: string; onChange: () =
   const handedIn = quiz.students.filter((s) => s.handed_in_at).length;
   const running = state === "open" || state === "scheduled";
 
-  return (
-    <div className={admin.edit}>
-      {state === "draft" ? (
-        <>
-          <p>
-            Students cannot see this quiz yet. Check the questions, then{" "}
-            <a href={`#publish-${id}`}>publish it</a> at the end.
-          </p>
-          <QuizEditor
-            quiz={quiz}
-            onDirty={setDirty}
-            onSaved={(saved) => {
-              update(() => saved);
-              onChange();
-            }}
-          />
-        </>
-      ) : (
-        <>
-          <p>
-            {handedIn} of {plural(quiz.students.length, "student")} handed in.
-          </p>
-          <Section title="Scores">
-            <Scores quiz={quiz} />
-          </Section>
-          <Section title={`Questions (${quiz.questions.length})`}>
-            <Questions quiz={quiz} handedIn={handedIn} />
-          </Section>
-        </>
-      )}
-
-      {state === "draft" && (
-        <section id={`publish-${id}`} className={styles.publish} aria-label={`Publish ${quiz.topic}`}>
-          <h4>Publish this quiz</h4>
-          {quiz.questions.length > 0 ? (
-            <TimesForm quiz={quiz} busy={busy} blocked={dirty} send={send} />
-          ) : (
-            <p>Add at least one question and save it. Then you can publish the quiz here.</p>
-          )}
-        </section>
-      )}
-      {(running || state === "closed") && (
-        <Section title={running ? "Change the times" : "Open this quiz again"}>
-          <TimesForm key={state} quiz={quiz} busy={busy} blocked={false} send={send} />
-        </Section>
-      )}
-
+  const actions = (
+    <>
       <div className={ui.row}>
         {running && (
           <Confirm
@@ -248,13 +207,79 @@ export default function QuizPanel({ id, onChange }: { id: string; onChange: () =
             question={`Delete ${quiz.topic} and its questions? This cannot be undone.`}
             yes="Delete"
             busy={busy}
-            onYes={() => run(() => request(path, "DELETE"), "Deleted.")}
+            onYes={() =>
+              run(async () => {
+                await request(path, "DELETE");
+                router.replace(BACK);
+              }, "Deleted.")
+            }
           />
         )}
       </div>
       <p role={message.ok ? "status" : "alert"} className={message.ok ? ui.success : ui.problem}>
         {message.text}
       </p>
-    </div>
+    </>
+  );
+
+  if (state === "draft") {
+    return (
+      <>
+        <h1 className={ui.title}>{quiz.topic}</h1>
+        <p className={ui.lead}>
+          {STATES.draft}. Students cannot see it yet. Check the questions, then publish it at the end.
+        </p>
+        <section className={ui.card} aria-label="Questions">
+          <h2>Questions</h2>
+          <div className={admin.space}>
+            <QuizEditor quiz={quiz} onDirty={setDirty} onSaved={(saved) => update(() => saved)} />
+          </div>
+        </section>
+        <section className={`${ui.card} ${styles.publish}`} aria-label={`Publish ${quiz.topic}`}>
+          <h2>Publish this quiz</h2>
+          <p>Students can hand it in once. They see their score only after you release the results.</p>
+          {quiz.questions.length > 0 ? (
+            <TimesForm quiz={quiz} busy={busy} blocked={dirty} send={send} />
+          ) : (
+            <p>Add at least one question and save it. Then you can publish the quiz here.</p>
+          )}
+          {actions}
+        </section>
+      </>
+    );
+  }
+  return (
+    <>
+      <h1 className={ui.title}>{quiz.topic}</h1>
+      <p className={ui.lead}>
+        {STATES[state]} · {handedIn} of {plural(quiz.students.length, "student")} handed in
+      </p>
+      {actions}
+      <section className={ui.card} aria-label="Scores">
+        <h2>Scores</h2>
+        <Scores quiz={quiz} />
+      </section>
+      <section className={ui.card} aria-label="Questions">
+        <h2>Questions</h2>
+        <Questions quiz={quiz} handedIn={handedIn} />
+      </section>
+      {state !== "released" && (
+        <section className={ui.card} aria-label="Times">
+          <h2>{running ? "Change the times" : "Open this quiz again"}</h2>
+          <div className={admin.space}>
+            <TimesForm key={state} quiz={quiz} busy={busy} blocked={false} send={send} />
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+export default function QuizPanel({ id }: { id: string }) {
+  return (
+    <>
+      <Back href={BACK}>All class quizzes</Back>
+      <Panel id={id} />
+    </>
   );
 }

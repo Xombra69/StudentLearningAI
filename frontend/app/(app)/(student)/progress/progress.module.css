@@ -11,18 +11,30 @@
 }
 
 .list {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1rem;
   list-style: none;
 }
 
-.list > li {
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--border);
+.list a {
+  display: block;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
 
-.list > li:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
+.list a:hover {
+  border-color: var(--primary);
+  background: var(--hover);
+}
+
+.list small {
+  color: var(--muted);
+  font-size: 0.9375rem;
 }
 
 .head {
@@ -46,12 +58,6 @@
   accent-color: var(--primary);
 }
 
-.list summary {
-  min-height: 2rem;
-  cursor: pointer;
-}
-
-.list details ul,
 .revise {
   padding-left: 1.4rem;
 }

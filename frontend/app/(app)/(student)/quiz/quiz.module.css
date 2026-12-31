@@ -13,30 +13,6 @@
   margin: 0;
 }
 
-.list {
-  list-style: none;
-}
-
-.list > li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.9rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.list > li:last-child {
-  border-bottom: 0;
-}
-
-.what {
-  flex: 1 1 14rem;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .score {
   flex: 0 1 11rem;
   font-size: 1rem;
@@ -109,12 +85,11 @@
   overflow-wrap: anywhere;
 }
 
-.answer summary {
-  font-weight: 600;
+.answer h3 {
+  font-size: 1.125rem;
   white-space: pre-wrap;
-  cursor: pointer;
 }
 
-.answer > :not(summary) {
+.answer > :not(h3) {
   margin-top: 0.75rem;
 }

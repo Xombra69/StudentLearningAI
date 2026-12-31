@@ -127,12 +127,21 @@ def test_only_listed_files_can_be_removed_or_moved(api, sid, material, name):
     assert len(ok(api.get("/files"))) == 1
 
 
+def test_a_finished_quiz_opens_again(api, sid):
+    made = db.add_quiz(sid, "Trees", 1, [{"question": "?", "options": ["a", "b"], "answer": "a",
+                                          "explanation": ""}]).hex
+    ok(api.post(f"/quizzes/{made}/submit", json={"answers": ["a"]}))
+    listed = ok(api.get("/quizzes/history"))[0]["id"]
+    assert listed == made and ok(api.get(f"/quizzes/{listed}"))["review"]["score"] == 1
+
+
 def test_deleting_a_subject_keeps_quiz_history(api, sid, material):
     db.add_quiz_result(sid, "Nodes", 1, 2, [], material)
     ok(api.delete(f"/subjects/{material}"), 204)
     assert ok(api.get("/files")) == [] and ok(api.get("/subjects")) == []
     assert not [p for p in storage.FILES_DIR.rglob("*") if p.is_file()]
     assert ok(api.get("/quizzes/history"))[0]["subject_id"] is None
+    assert ok(api.get("/quizzes/history"))[0]["id"] is None      # it has no questions to show
 
 
 def test_only_new_text_is_embedded(sid, material, monkeypatch):

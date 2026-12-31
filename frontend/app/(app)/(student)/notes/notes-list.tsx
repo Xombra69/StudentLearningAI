@@ -1,18 +1,13 @@
-import Link from "next/link";
-import ui from "@/components/ui.module.css";
+import { Row, Rows } from "@/components/row";
 import type { NoteSummary } from "@/lib/api";
 import { fromUtc } from "@/lib/dates";
-import styles from "./notes-page.module.css";
 
 export default function NotesList({ notes }: { notes: NoteSummary[] }) {
   return (
-    <ul className={styles.list}>
+    <Rows>
       {notes.map((note) => (
-        <li key={note.id}>
-          <Link href={`/notes?id=${note.id}`}>{note.title}</Link>
-          <span className={ui.small}>{fromUtc(note.created_at)}</span>
-        </li>
+        <Row key={note.id} href={`/notes?id=${note.id}`} name={note.title} about={fromUtc(note.created_at)} />
       ))}
-    </ul>
+    </Rows>
   );
 }

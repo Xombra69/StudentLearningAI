@@ -8,6 +8,7 @@ import ui from "@/components/ui.module.css";
 import type { AttendanceDay } from "@/lib/api";
 import { attendancePercent, dateOf, plural } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
+import { useUnsaved } from "@/lib/unsaved";
 import { useLoad } from "@/lib/use-load";
 import styles from "../teaching/teaching.module.css";
 
@@ -21,6 +22,8 @@ export default function DayForm({ courseId, day, onDays }: Props) {
   const [edits, setEdits] = useState<Record<number, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ ok: true, text: "" });
+
+  useUnsaved(Object.keys(edits).length > 0);
 
   useEffect(() => {
     if (data) onDays(data.days);

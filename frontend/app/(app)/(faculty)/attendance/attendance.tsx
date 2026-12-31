@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import admin from "@/components/admin.module.css";
-import Section from "@/components/section";
 import ui from "@/components/ui.module.css";
 import { dateOf, today } from "@/lib/dates";
+import { mayLeave } from "@/lib/unsaved";
 import Courses from "../teaching/courses";
 import DayForm from "./day-form";
+
+const DAYS_SHOWN = 10;
 
 function CourseAttendance({ courseId }: { courseId: number }) {
   const [day, setDay] = useState(today);
@@ -20,27 +22,31 @@ function CourseAttendance({ courseId }: { courseId: number }) {
             type="date"
             max={today()}
             value={day}
-            onChange={(event) => event.target.value && setDay(event.target.value)}
+            onChange={(event) => event.target.value && mayLeave() && setDay(event.target.value)}
           />
         </label>
       </div>
       <DayForm key={day} courseId={courseId} day={day} onDays={setDays} />
       {days.length > 0 && (
-        <Section title={`Saved days (${days.length})`}>
+        <>
+          <h3>Saved days</h3>
           <div className={ui.row}>
-            {days.map((saved) => (
+            {days.slice(0, DAYS_SHOWN).map((saved) => (
               <button
                 key={saved}
                 type="button"
                 className={ui.button}
                 aria-pressed={saved === day}
-                onClick={() => setDay(saved)}
+                onClick={() => mayLeave() && setDay(saved)}
               >
                 {dateOf(saved)}
               </button>
             ))}
           </div>
-        </Section>
+          {days.length > DAYS_SHOWN && (
+            <p className={ui.small}>For one of the {days.length - DAYS_SHOWN} earlier days, use the date box above.</p>
+          )}
+        </>
       )}
     </div>
   );

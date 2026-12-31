@@ -134,6 +134,7 @@ export type UnfinishedQuiz = {
 };
 
 export type QuizResult = {
+  id?: string | null; // empty when the questions were not kept. See questions_asked
   topic: string;
   subject_id: number | null;
   score: number;

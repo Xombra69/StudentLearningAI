@@ -3,18 +3,23 @@
 import { useState, type SyntheticEvent } from "react";
 import admin from "@/components/admin.module.css";
 import Confirm from "@/components/confirm";
+import { Row, Rows } from "@/components/row";
 import Section from "@/components/section";
 import ui from "@/components/ui.module.css";
 import type { TaughtAssignment, TaughtCourse } from "@/lib/api";
 import { dayAndTime } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
-import HandInsForm from "./hand-ins-form";
 import { Recorded } from "./register";
+
+export const aboutAssignment = (assignment: TaughtAssignment) =>
+  `Due ${dayAndTime(assignment.due_at)}${assignment.max_marks === null ? "" : ` · out of ${assignment.max_marks}`}`;
 
 type Props = { course: TaughtCourse; onChange: (course: TaughtCourse) => void };
 
+type FormProps = Props & { assignment?: TaughtAssignment; onDeleted?: () => void };
+
 /** For a new assignment, or for changing the one that is given. */
-function AssignmentForm({ course, assignment, onChange }: Props & { assignment?: TaughtAssignment }) {
+export function AssignmentForm({ course, assignment, onChange, onDeleted }: FormProps) {
   const { request } = useSession();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ ok: true, text: "" });
@@ -84,7 +89,9 @@ function AssignmentForm({ course, assignment, onChange }: Props & { assignment?:
           question={`Delete ${assignment.title}? This works only while no hand-ins are recorded.`}
           yes="Delete"
           busy={busy}
-          onYes={() => send(`/teaching/assignments/${assignment.id}`, "DELETE")}
+          onYes={async () => {
+            if (await send(`/teaching/assignments/${assignment.id}`, "DELETE")) onDeleted?.();
+          }}
         />
       )}
       <p role={message.ok ? "status" : "alert"} className={message.ok ? ui.success : ui.problem}>
@@ -94,38 +101,28 @@ function AssignmentForm({ course, assignment, onChange }: Props & { assignment?:
   );
 }
 
-export default function Assignments({ course, onChange, onSaved }: Props & { onSaved: () => void }) {
+export default function Assignments({ course, onChange }: Props) {
   return (
     <>
       <p className={ui.small}>
         Students see an assignment as soon as you add it. They hand their work in to you as usual, and
         you record it here.
       </p>
-      <ul className={admin.list}>
+      <Rows>
         {course.assignments.map((assignment) => (
-          <li key={assignment.id}>
-            <div className={admin.line}>
-              <span className={admin.who}>
-                {assignment.title}
-                <small>
-                  Due {dayAndTime(assignment.due_at)}
-                  {assignment.max_marks !== null && ` · out of ${assignment.max_marks}`}
-                </small>
-              </span>
-              <Recorded item={assignment} students={course.students} />
-            </div>
-            <Section title={`Hand-ins of ${assignment.title}`}>
-              {/* A new maximum changes which boxes are shown */}
-              <HandInsForm key={assignment.max_marks} assignment={assignment} onSaved={onSaved} />
-            </Section>
-            <Section title={`Change ${assignment.title}`}>
-              <AssignmentForm course={course} assignment={assignment} onChange={onChange} />
-            </Section>
-          </li>
+          <Row
+            key={assignment.id}
+            href={`/assignments?course=${course.id}&id=${assignment.id}`}
+            name={assignment.title}
+            about={aboutAssignment(assignment)}
+          >
+            <Recorded item={assignment} students={course.students} />
+          </Row>
         ))}
-      </ul>
-      <h3 className={admin.part}>New assignment</h3>
-      <AssignmentForm course={course} onChange={onChange} />
+      </Rows>
+      <Section keep title="New assignment">
+        <AssignmentForm course={course} onChange={onChange} />
+      </Section>
     </>
   );
 }

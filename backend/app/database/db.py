@@ -562,9 +562,13 @@ def add_quiz_result(student_id, topic, score, total, mistakes=(), subject_id=Non
         return add_attempt(student_id, quiz_id, score, total, mistakes)
 
 
-def get_quiz_history(student_id):
+def get_quiz_history(student_id, with_id=False):
+    """The newest first. with_id adds the quiz that can be opened again: results from the first
+    app have no questions, so there it is empty."""
+    quiz_id = ("CASE WHEN EXISTS (SELECT 1 FROM app.quiz_questions x WHERE x.quiz_id = q.id) "
+               "THEN q.id END AS id, " if with_id else "")
     return _all(student_id,
-                "SELECT q.topic, a.score, a.total, a.submitted_at AS taken_at, q.subject_id "
+                f"SELECT {quiz_id}q.topic, a.score, a.total, a.submitted_at AS taken_at, q.subject_id "
                 "FROM app.quiz_attempts a JOIN app.quizzes q ON q.id = a.quiz_id "
                 "WHERE a.student_id = %s AND q.kind = 'practice' ORDER BY a.id DESC", (student_id,))
 

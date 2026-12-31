@@ -3,6 +3,7 @@ import admin from "@/components/admin.module.css";
 import Confirm from "@/components/confirm";
 import ui from "@/components/ui.module.css";
 import { plural } from "@/lib/dates";
+import { useUnsaved } from "@/lib/unsaved";
 import type { useRegister } from "@/lib/use-register";
 
 type Props = { item: { recorded: number; published: number }; students: number };
@@ -31,6 +32,7 @@ type FormProps = {
 /** The rows of a register, with saving and publishing below them. */
 export function RegisterForm({ register, recorded, what, children }: FormProps) {
   const { busy, changed, error, loaded, message, published } = register;
+  useUnsaved(changed > 0);
   if (!loaded) return <p role="status">{error || "Loading the students…"}</p>;
   if (register.students.length === 0) {
     return <p>This course has no students yet. An administrator adds them.</p>;

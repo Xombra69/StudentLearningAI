@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import admin from "@/components/admin.module.css";
+import { Row, Rows } from "@/components/row";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { MyCourse } from "@/lib/api";
@@ -28,10 +29,9 @@ function AssignmentResult({ assignment }: { assignment: MyCourse["assignments"][
 type ClassQuiz = NonNullable<MyCourse["quizzes"]>[number];
 
 function QuizResult({ quiz }: { quiz: ClassQuiz }) {
-  const link = (text: string) => <Link href={`/class-quiz?id=${quiz.id}`} aria-label={`${text}: ${quiz.topic}`}>{text}</Link>;
-  if (quiz.score !== null) return <span><strong>{quiz.score} / {quiz.total}</strong> · {link("See answers")}</span>;
+  if (quiz.score !== null) return <strong>{quiz.score} / {quiz.total}</strong>;
   if (quiz.handed_in_at) return <span className={ui.badge}>Handed in</span>;
-  if (quiz.state === "open") return link("Take quiz");
+  if (quiz.state === "open") return <span className={`${ui.badge} ${ui.good}`}>Open now</span>;
   if (quiz.state === "scheduled") return <span className={ui.badge}>Not open yet</span>;
   return <span className={`${ui.badge} ${ui.bad}`}>Not handed in</span>;
 }
@@ -108,17 +108,18 @@ export default function Marks() {
             </ul>
             <h3 className={admin.part}>Class quizzes</h3>
             {!course.quizzes?.length && <p className={ui.small}>No class quizzes yet.</p>}
-            <ul className={admin.list}>
+            <Rows>
               {course.quizzes?.map((quiz) => (
-                <li key={quiz.id} className={admin.line}>
-                  <span className={admin.who}>
-                    {quiz.topic}
-                    {quiz.state === "open" && quiz.closes_at && <small>Closes {dayAndTime(quiz.closes_at)}</small>}
-                  </span>
+                <Row
+                  key={quiz.id}
+                  href={`/class-quiz?id=${quiz.id}`}
+                  name={quiz.topic}
+                  about={quiz.state === "open" && quiz.closes_at && `Closes ${dayAndTime(quiz.closes_at)}`}
+                >
                   <QuizResult quiz={quiz} />
-                </li>
+                </Row>
               ))}
-            </ul>
+            </Rows>
           </section>
         ))
       )}

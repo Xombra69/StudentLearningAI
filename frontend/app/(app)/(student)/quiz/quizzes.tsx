@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { Row, Rows } from "@/components/row";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { LibraryFile, MyCourse, QuizResult, Subject, UnfinishedQuiz } from "@/lib/api";
 import { dayAndTime, fromUtc, plural } from "@/lib/dates";
+import { quizLink } from "@/lib/links";
 import { useLoad } from "@/lib/use-load";
 import NewQuiz from "./new-quiz";
 import styles from "./quiz.module.css";
@@ -28,25 +30,24 @@ function ClassQuizzes({ courses }: { courses: MyCourse[] }) {
     <section className={ui.card} aria-label="Class quizzes">
       <h2>Class quizzes</h2>
       <p className={ui.small}>From your faculty. You can hand in each one only once.</p>
-      <ul className={styles.list}>
+      <Rows>
         {waiting.map((quiz) => (
-          <li key={quiz.id}>
-            <div className={styles.what}>
-              <strong>{quiz.topic}</strong>
-              <p className={ui.small}>
-                {quiz.course}
-                {quiz.state === "scheduled" && quiz.opens_at && `. Opens ${dayAndTime(quiz.opens_at)}`}
-                {quiz.closes_at && `. Closes ${dayAndTime(quiz.closes_at)}`}
-              </p>
-            </div>
-            {quiz.state === "open" && (
-              <Link href={`/class-quiz?id=${quiz.id}`} aria-label={`Take the class quiz on ${quiz.topic}`}>
-                Take quiz
-              </Link>
-            )}
-          </li>
+          <Row
+            key={quiz.id}
+            href={`/class-quiz?id=${quiz.id}`}
+            name={quiz.topic}
+            about={[
+              quiz.course,
+              quiz.state === "scheduled" && quiz.opens_at && `opens ${dayAndTime(quiz.opens_at)}`,
+              quiz.closes_at && `closes ${dayAndTime(quiz.closes_at)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          >
+            {quiz.state === "scheduled" && <span className={ui.badge}>Not open yet</span>}
+          </Row>
         ))}
-      </ul>
+      </Rows>
     </section>
   );
 }
@@ -56,24 +57,22 @@ function Unfinished({ quizzes, names }: { quizzes: UnfinishedQuiz[]; names: Name
   return (
     <section className={ui.card} aria-label="Quizzes to finish">
       <h2>Quizzes to finish</h2>
-      <ul className={styles.list}>
+      <Rows>
         {quizzes.map((quiz) => (
-          <li key={quiz.id}>
-            <div className={styles.what}>
-              <strong>{quiz.topic}</strong>
-              <p className={ui.small}>
-                {quiz.subject_id !== null &&
-                  names.has(quiz.subject_id) &&
-                  `${names.get(quiz.subject_id)}. `}
-                {plural(quiz.questions, "question")}, made {dayAndTime(quiz.created_at)}
-              </p>
-            </div>
-            <Link href={`/quiz?id=${quiz.id}`} aria-label={`Take the quiz on ${quiz.topic}`}>
-              Take quiz
-            </Link>
-          </li>
+          <Row
+            key={quiz.id}
+            href={`/quiz?id=${quiz.id}`}
+            name={quiz.topic}
+            about={[
+              quiz.subject_id !== null && names.get(quiz.subject_id),
+              plural(quiz.questions, "question"),
+              `made ${dayAndTime(quiz.created_at)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
         ))}
-      </ul>
+      </Rows>
     </section>
   );
 }
@@ -84,28 +83,23 @@ function History({ results, names }: { results: QuizResult[]; names: Names }) {
     <section className={ui.card} aria-label="Quiz history">
       <h2>Quiz history</h2>
       {results.length === 0 && <p className={ui.small}>You haven&apos;t taken a quiz yet.</p>}
-      <ul className={styles.list}>
-        {(all ? results : results.slice(0, SHOWN)).map((result, index) => {
-          const percent = Math.round((100 * result.score) / result.total);
-          return (
-            <li key={results.length - index}>
-              <div className={styles.what}>
-                <strong>{result.topic}</strong>
-                <p className={ui.small}>
-                  {result.subject_id !== null &&
-                    names.has(result.subject_id) &&
-                    `${names.get(result.subject_id)}. `}
-                  {fromUtc(result.taken_at)}
-                </p>
-              </div>
-              <label className={styles.score}>
-                {result.score} / {result.total} ({percent}%)
-                <progress value={result.score} max={result.total} />
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+      <Rows>
+        {(all ? results : results.slice(0, SHOWN)).map((result, index) => (
+          <Row
+            key={results.length - index}
+            href={result.id ? `/quiz?id=${result.id}` : quizLink(result.topic, result.subject_id)}
+            name={result.topic}
+            about={[result.subject_id !== null && names.get(result.subject_id), fromUtc(result.taken_at)]
+              .filter(Boolean)
+              .join(" · ")}
+          >
+            <span className={styles.score}>
+              {result.score} / {result.total} ({Math.round((100 * result.score) / result.total)}%)
+              <progress aria-hidden="true" value={result.score} max={result.total} />
+            </span>
+          </Row>
+        ))}
+      </Rows>
       {results.length > SHOWN && (
         <button type="button" onClick={() => setAll(!all)} className={ui.button}>
           {all ? "Show fewer" : `Show all ${results.length}`}

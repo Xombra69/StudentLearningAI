@@ -1,19 +1,22 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
+import Back from "@/components/back";
 import { SavedNote } from "@/components/notes";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { LibraryFile, NoteSummary, Subject } from "@/lib/api";
 import { useLoad } from "@/lib/use-load";
+import FilePage from "./file-page";
 import NotesList from "./notes-list";
-import styles from "./notes-page.module.css";
+import SettingsPage from "./settings-page";
 import SubjectPage from "./subject-page";
 import SubjectTiles from "./subject-tiles";
 
-function Subjects({ topic, subjectId }: { topic: string; subjectId: number | null }) {
+type Wanted = { topic: string; subjectId: number | null; file: string | null; settings: boolean };
+
+function Subjects({ topic, subjectId, file, settings }: Wanted) {
   const subjects = useLoad<Subject[]>("/subjects");
   const files = useLoad<LibraryFile[]>("/files");
   const notes = useLoad<NoteSummary[]>("/notes");
@@ -38,6 +41,28 @@ function Subjects({ topic, subjectId }: { topic: string; subjectId: number | nul
   }
 
   const subject = subjects.data.find((s) => s.id === subjectId);
+  const change = (changed: Subject) => update((old) => old.map((s) => (s.id === changed.id ? changed : s)));
+  if (subject && file) {
+    return (
+      <FilePage
+        key={file}
+        subject={subject}
+        file={files.data.find((f) => f.subject_id === subject.id && f.name === file)}
+        others={subjects.data.filter((other) => other.id !== subject.id)}
+        onChange={reload}
+      />
+    );
+  }
+  if (subject && settings) {
+    return (
+      <SettingsPage
+        subject={subject}
+        files={files.data.filter((f) => f.subject_id === subject.id).length}
+        onSubject={change}
+        onReload={reload}
+      />
+    );
+  }
   if (subject) {
     return (
       <SubjectPage
@@ -47,7 +72,6 @@ function Subjects({ topic, subjectId }: { topic: string; subjectId: number | nul
         files={files.data}
         notes={notes.data}
         topic={topic}
-        onSubject={(changed) => update((old) => old.map((s) => (s.id === changed.id ? changed : s)))}
         onReload={reload}
       />
     );
@@ -81,9 +105,7 @@ function OneNote({ id }: { id: number }) {
   const back = subjectId ? `/notes?subject=${subjectId}` : "/notes";
   return (
     <>
-      <p className={styles.back}>
-        <Link href={back}>← {subjectId ? "Back to the subject" : "All subjects"}</Link>
-      </p>
+      <Back href={back}>{subjectId ? "Back to the subject" : "All subjects"}</Back>
       <SavedNote id={id} onDeleted={() => router.replace(back)} />
     </>
   );
@@ -93,5 +115,12 @@ export default function Notes() {
   const query = useSearchParams();
   const id = Number(query.get("id"));
   if (id) return <OneNote key={id} id={id} />;
-  return <Subjects topic={query.get("topic") ?? ""} subjectId={Number(query.get("subject")) || null} />;
+  return (
+    <Subjects
+      topic={query.get("topic") ?? ""}
+      subjectId={Number(query.get("subject")) || null}
+      file={query.get("file")}
+      settings={query.has("settings")}
+    />
+  );
 }

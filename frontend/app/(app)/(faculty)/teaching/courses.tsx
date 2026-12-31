@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Back from "@/components/back";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { CourseName, TaughtCourse } from "@/lib/api";
@@ -30,6 +31,25 @@ function CourseCard({ name, children }: { name: CourseName; children: Inside }) 
         <p role="status">Loading the course…</p>
       )}
     </section>
+  );
+}
+
+type OneProps = { id: number; back: string; backTo: string; children: Inside };
+
+/** A page about one thing of a course, such as an exam. */
+export function OneCourse({ id, back, backTo, children }: OneProps) {
+  const { data, error, reload, update } = useLoad<TaughtCourse>(`/teaching/courses/${id}`);
+  return (
+    <>
+      <Back href={back}>{backTo}</Back>
+      {data ? (
+        children(data, { reload, update: (changed) => update(() => changed) })
+      ) : error ? (
+        <Problem text={error} onRetry={reload} />
+      ) : (
+        <p role="status">Loading…</p>
+      )}
+    </>
   );
 }
 

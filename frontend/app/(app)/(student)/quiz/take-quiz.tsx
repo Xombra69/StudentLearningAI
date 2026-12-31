@@ -141,19 +141,19 @@ export function Review({ review, focus = false, children }: ReviewProps) {
         <p className={styles.links}>{children}</p>
       </section>
       {review.questions.map((question, index) => (
-        <details key={index} open={!question.correct} className={`${ui.card} ${styles.answer}`}>
-          <summary>
+        <section key={index} className={`${ui.card} ${styles.answer}`}>
+          <h3>
             <span className={`${ui.badge} ${question.correct ? ui.good : ui.bad}`}>
               {question.correct ? "Correct" : "Wrong"}
             </span>{" "}
             {index + 1}. {question.question}
-          </summary>
+          </h3>
           {!question.correct && <p>Your answer: {question.given ?? "Not answered"}</p>}
           <p>
             <strong>Correct answer:</strong> {question.answer}
           </p>
           <p className={ui.small}>{question.explanation}</p>
-        </details>
+        </section>
       ))}
     </>
   );

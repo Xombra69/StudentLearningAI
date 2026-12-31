@@ -133,7 +133,8 @@ def unfinished_quizzes(student: Student):
 
 @router.get("/quizzes/history", response_model=list[QuizResult], tags=["Quizzes"])
 def quiz_history(student: Student):
-    return db.get_quiz_history(student["id"])
+    return [{**quiz, "id": quiz["id"] and quiz["id"].hex}
+            for quiz in db.get_quiz_history(student["id"], with_id=True)]
 
 
 @router.get("/quizzes/{quiz_id}", response_model=Quiz, tags=["Quizzes"])

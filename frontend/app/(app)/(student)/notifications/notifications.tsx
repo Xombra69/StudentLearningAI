@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef } from "react";
-import admin from "@/components/admin.module.css";
+import { Row, Rows } from "@/components/row";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { Notifications as Info } from "@/lib/api";
@@ -40,17 +39,18 @@ export default function Notifications() {
         <p className={ui.card}>There is nothing here yet.</p>
       ) : (
         <section className={ui.card} aria-label="Your notifications">
-          <ul className={admin.list}>
+          <Rows>
             {data.items.map((item) => (
-              <li key={item.id} className={admin.line}>
-                <span className={admin.who}>
-                  {item.link ? <Link href={item.link}>{item.title}</Link> : item.title}
-                  <small>{[item.body, fromUtc(item.created_at)].filter(Boolean).join(" · ")}</small>
-                </span>
+              <Row
+                key={item.id}
+                href={item.link ?? "/today"}
+                name={item.title}
+                about={[item.body, fromUtc(item.created_at)].filter(Boolean).join(" · ")}
+              >
                 {!item.read && <span className={ui.badge}>New</span>}
-              </li>
+              </Row>
             ))}
-          </ul>
+          </Rows>
         </section>
       )}
       <Push />

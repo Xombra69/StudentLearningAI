@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { Notifications as News } from "@/lib/api";
-import { plural } from "@/lib/dates";
 import { keepPush } from "@/lib/push";
 import { CHANGED, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
-import Dropdown from "./dropdown";
 import styles from "./notifications.module.css";
 
 /** What is new, on every page. Checked every minute and after every change. */
@@ -35,21 +33,8 @@ export default function Notifications({ path }: { path: string }) {
 
   const unread = data?.unread ?? 0;
   return (
-    <Dropdown
-      path={path}
-      buttonClass={unread > 0 ? `${styles.button} ${styles.some}` : styles.button}
-      button={unread > 0 ? `Notifications (${unread})` : "Notifications"}
-    >
-      <p>
-        {unread > 0
-          ? `${plural(unread, "new notification")}: ${data?.items[0].title}`
-          : data
-            ? "Nothing new."
-            : "Checking…"}
-      </p>
-      <Link className={styles.link} href="/notifications">
-        See all notifications
-      </Link>
-    </Dropdown>
+    <Link href="/notifications" className={unread > 0 ? `${styles.button} ${styles.some}` : styles.button}>
+      {unread > 0 ? `Notifications (${unread})` : "Notifications"}
+    </Link>
   );
 }

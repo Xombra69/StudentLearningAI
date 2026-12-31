@@ -3,6 +3,7 @@
 import { useState, type SyntheticEvent } from "react";
 import admin from "@/components/admin.module.css";
 import Confirm from "@/components/confirm";
+import { Row } from "@/components/row";
 import ui from "@/components/ui.module.css";
 import type { Person } from "@/lib/api";
 import { dateOf } from "@/lib/dates";
@@ -113,34 +114,42 @@ function Edit({ person, onChange }: Props) {
   );
 }
 
-export default function PersonRow({ person, onChange }: Props) {
-  const [open, setOpen] = useState(false);
-  const details = [
-    person.roll_number,
-    person.programme,
-    person.year && `Year ${person.year}`,
-    person.department,
-  ].filter(Boolean);
+const about = (person: Person) =>
+  [person.email, person.roll_number, person.programme, person.year && `Year ${person.year}`, person.department]
+    .filter(Boolean)
+    .join(" · ");
+
+function Badges({ person }: { person: Person }) {
   return (
-    <li>
-      <div className={admin.line}>
-        <span className={admin.who}>
-          {person.name}
-          <small>{person.email}</small>
-          {details.length > 0 && <small>{details.join(" · ")}</small>}
-          {person.erase_on && <small>Study data will be deleted on {dateOf(person.erase_on)}</small>}
-          {person.erased_on && <small>Study data was deleted on {dateOf(person.erased_on)}</small>}
-        </span>
-        <span className={ui.row}>
-          {!person.active && <span className={`${ui.badge} ${ui.bad}`}>Switched off</span>}
-          {!person.can_sign_in && <span className={ui.badge}>No sign-in yet</span>}
-          <span className={ui.badge}>{ROLES[person.role]}</span>
-        </span>
-      </div>
-      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary aria-label={`Details of ${person.name}`}>Details</summary>
-        {open && <Edit person={person} onChange={onChange} />}
-      </details>
-    </li>
+    <span className={ui.row}>
+      {!person.active && <span className={`${ui.badge} ${ui.bad}`}>Switched off</span>}
+      {!person.can_sign_in && <span className={ui.badge}>No sign-in yet</span>}
+      <span className={ui.badge}>{ROLES[person.role]}</span>
+    </span>
+  );
+}
+
+export function PersonRow({ person }: { person: Person }) {
+  return (
+    <Row href={`/people?id=${person.id}`} name={person.name} about={about(person)}>
+      <Badges person={person} />
+    </Row>
+  );
+}
+
+/** Everything about one person. */
+export function PersonPage({ person, onChange }: Props) {
+  return (
+    <>
+      <h1 className={ui.title}>{person.name}</h1>
+      <p className={ui.lead}>{about(person)}</p>
+      <Badges person={person} />
+      {person.erase_on && <p className={ui.small}>Study data will be deleted on {dateOf(person.erase_on)}</p>}
+      {person.erased_on && <p className={ui.small}>Study data was deleted on {dateOf(person.erased_on)}</p>}
+      <section className={ui.card} aria-label={`Details of ${person.name}`}>
+        <h2>Details</h2>
+        <Edit person={person} onChange={onChange} />
+      </section>
+    </>
   );
 }

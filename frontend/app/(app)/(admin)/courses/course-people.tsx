@@ -64,8 +64,8 @@ export default function CoursePeople({ course, onChange }: Props) {
   ];
 
   return (
-    <section aria-label={`People of ${course.code}`}>
-      <h3 className={admin.part}>People</h3>
+    <section className={ui.card} aria-label={`People of ${course.code}`}>
+      <h2>People</h2>
       <label className={ui.field}>
         Find someone to add: name, email, roll number, programme or department
         <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />

@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Problem, Stats } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { Advice, Progress as ProgressInfo, Subject } from "@/lib/api";
-import { fromUtc } from "@/lib/dates";
 import { notesLink, quizLink } from "@/lib/links";
 import { useLoad } from "@/lib/use-load";
 import styles from "./progress.module.css";
@@ -49,33 +48,34 @@ function NextStep({ subjectId }: { subjectId: number | null }) {
   );
 }
 
-function Topics({ topics }: { topics: ProgressInfo["topics"] }) {
+const SCORES_SHOWN = 5;
+
+function Topics({ topics, subjectId }: { topics: ProgressInfo["topics"]; subjectId: number | null }) {
   return (
     <section className={ui.card} aria-label="Topics">
       <h2>Topics</h2>
-      <p className={ui.small}>Weakest first. Below 60% is weak, 75% and above is strong.</p>
+      <p className={ui.small}>
+        Weakest first. Below 60% is weak, 75% and above is strong. Click a topic to practise it.
+      </p>
       <ul className={styles.list}>
         {topics.map((topic) => (
           <li key={topic.topic}>
-            <div className={styles.head}>
-              <strong>{topic.topic}</strong>
-              <span className={`${ui.badge} ${COLOURS[topic.level]}`}>{topic.level}</span>
-            </div>
-            <label className={styles.bar}>
-              {topic.percent}%, {topic.correct} of {topic.total} correct
-              <progress value={topic.percent} max={100} />
-            </label>
-            <details>
-              <summary>Quiz scores ({topic.attempts.length})</summary>
-              <ul>
-                {topic.attempts.map((attempt, index) => (
-                  <li key={index}>
-                    {fromUtc(attempt.taken_at)}: {attempt.score} / {attempt.total} (
-                    {Math.round((100 * attempt.score) / attempt.total)}%)
-                  </li>
-                ))}
-              </ul>
-            </details>
+            <Link href={quizLink(topic.topic, subjectId)}>
+              <span className={styles.head}>
+                <strong>{topic.topic}</strong>
+                <span className={`${ui.badge} ${COLOURS[topic.level]}`}>{topic.level}</span>
+              </span>
+              <span className={styles.bar}>
+                {topic.percent}%, {topic.correct} of {topic.total} correct
+                <progress aria-hidden="true" value={topic.percent} max={100} />
+              </span>
+              {topic.attempts.length > 1 && (
+                <small>
+                  Latest quizzes:{" "}
+                  {topic.attempts.slice(0, SCORES_SHOWN).map((a) => `${a.score}/${a.total}`).join(", ")}
+                </small>
+              )}
+            </Link>
           </li>
         ))}
       </ul>
@@ -103,7 +103,7 @@ function Results({ subjectId }: { subjectId: number | null }) {
       {data.topics.length > 0 ? (
         <>
           <NextStep subjectId={subjectId} />
-          <Topics topics={data.topics} />
+          <Topics topics={data.topics} subjectId={subjectId} />
         </>
       ) : (
         <p className={ui.card}>

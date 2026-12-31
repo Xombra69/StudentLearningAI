@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import admin from "@/components/admin.module.css";
+import { Row, Rows } from "@/components/row";
 import type { TaughtCourse } from "@/lib/api";
 import { plural } from "@/lib/dates";
 import { useSession } from "@/lib/session";
@@ -53,14 +52,11 @@ export default function Teaching() {
       lead="These are the courses you teach. Students see a result only after you publish it."
     >
       {(course) => (
-        <ul className={admin.list}>
+        <Rows>
           {lines(course).map((line) => (
-            <li key={line.href} className={admin.who}>
-              <Link href={line.href}>{line.name}</Link>
-              <small>{line.about.filter(Boolean).join(" · ")}</small>
-            </li>
+            <Row key={line.href} href={line.href} name={line.name} about={line.about.filter(Boolean).join(" · ")} />
           ))}
-        </ul>
+        </Rows>
       )}
     </Courses>
   );

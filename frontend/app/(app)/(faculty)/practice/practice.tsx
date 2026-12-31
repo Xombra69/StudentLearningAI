@@ -1,7 +1,6 @@
 "use client";
 
 import admin from "@/components/admin.module.css";
-import Section from "@/components/section";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { SharedStudy } from "@/lib/api";
@@ -35,21 +34,13 @@ function Students({ courseId, enrolled }: { courseId: number; enrolled: number }
             {student.topics.length === 0 ? (
               <p className={ui.small}>No practice quizzes yet.</p>
             ) : (
-              <Section title={`Topics of ${student.name} (${student.topics.length})`}>
-                <ul className={admin.list}>
-                  {student.topics.map((topic) => (
-                    <li key={topic.topic} className={admin.line}>
-                      <span className={admin.who}>
-                        {topic.topic}
-                        <small>{quizzes(topic.quizzes)}</small>
-                      </span>
-                      <span className={`${ui.badge} ${LEVEL_COLOR[topic.level]}`}>
-                        {topic.level} · {topic.percent}%
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </Section>
+              <ul className={ui.badges} aria-label={`Topics of ${student.name}`}>
+                {student.topics.map((topic) => (
+                  <li key={topic.topic} className={`${ui.badge} ${LEVEL_COLOR[topic.level]}`}>
+                    {topic.topic}: {topic.level}, {topic.percent}%
+                  </li>
+                ))}
+              </ul>
             )}
           </li>
         ))}

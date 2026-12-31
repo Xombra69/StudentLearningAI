@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import admin from "@/components/admin.module.css";
 import ui from "@/components/ui.module.css";
 import type { TaughtQuiz } from "@/lib/api";
 import { plural } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
+import { useUnsaved } from "@/lib/unsaved";
 import styles from "./teaching.module.css";
 
 const OPTIONS = 4;
@@ -52,13 +53,7 @@ export default function QuizEditor({ quiz, onSaved, onDirty }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ ok: true, text: "" });
 
-  // The browser asks before a refresh or closing the tab throws the changes away
-  useEffect(() => {
-    if (!dirty) return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", ask);
-    return () => window.removeEventListener("beforeunload", ask);
-  }, [dirty]);
+  useUnsaved(dirty);
 
   function mark(value: boolean) {
     setDirty(value);

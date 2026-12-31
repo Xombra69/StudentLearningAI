@@ -3,6 +3,7 @@
 import { useId, useState, type SyntheticEvent } from "react";
 import admin from "@/components/admin.module.css";
 import Confirm from "@/components/confirm";
+import { Row, Rows } from "@/components/row";
 import ui from "@/components/ui.module.css";
 import type { CourseDetail, Exam } from "@/lib/api";
 import { dateOf } from "@/lib/dates";
@@ -12,8 +13,10 @@ const TYPES = ["Written", "Practical", "Internal"];
 
 type Props = { course: CourseDetail; onChange: (course: CourseDetail) => void };
 
+type FormProps = Props & { exam?: Exam; onDeleted?: () => void };
+
 /** For a new exam, or for changing the one that is given. */
-function ExamForm({ course, exam, onChange }: Props & { exam?: Exam }) {
+export function ExamForm({ course, exam, onChange, onDeleted }: FormProps) {
   const { request } = useSession();
   const list = useId();
   const [busy, setBusy] = useState(false);
@@ -89,7 +92,9 @@ function ExamForm({ course, exam, onChange }: Props & { exam?: Exam }) {
           question={`Delete ${exam.name}? This works only while nobody has marks for it.`}
           yes="Delete"
           busy={busy}
-          onYes={() => send(`/admin/exams/${exam.id}`, "DELETE")}
+          onYes={async () => {
+            if (await send(`/admin/exams/${exam.id}`, "DELETE")) onDeleted?.();
+          }}
         />
       )}
       <p role={message.ok ? "status" : "alert"} className={message.ok ? ui.success : ui.problem}>
@@ -101,29 +106,22 @@ function ExamForm({ course, exam, onChange }: Props & { exam?: Exam }) {
 
 export default function Exams({ course, onChange }: Props) {
   return (
-    <section aria-label={`Exams of ${course.code}`}>
-      <h3 className={admin.part}>Exams</h3>
+    <section className={ui.card} aria-label={`Exams of ${course.code}`}>
+      <h2>Exams</h2>
       {course.exams.length === 0 && <p className={ui.small}>No exams yet.</p>}
-      <ul className={admin.list}>
+      <Rows>
         {course.exams.map((exam) => (
-          <li key={exam.id}>
-            <div className={admin.line}>
-              <span className={admin.who}>
-                {exam.name}
-                <small>
-                  {exam.type}
-                  {exam.exam_date && ` · ${dateOf(exam.exam_date)}`}
-                </small>
-              </span>
-              <span className={ui.badge}>Out of {exam.max_marks}</span>
-            </div>
-            <details>
-              <summary aria-label={`Change ${exam.name}`}>Change</summary>
-              <ExamForm course={course} exam={exam} onChange={onChange} />
-            </details>
-          </li>
+          <Row
+            key={exam.id}
+            href={`/courses?id=${course.id}&exam=${exam.id}`}
+            name={exam.name}
+            about={[exam.type, exam.exam_date && dateOf(exam.exam_date)].filter(Boolean).join(" · ")}
+          >
+            <span className={ui.badge}>Out of {exam.max_marks}</span>
+          </Row>
         ))}
-      </ul>
+      </Rows>
+      <h3 className={admin.part}>Add an exam</h3>
       <ExamForm course={course} onChange={onChange} />
     </section>
   );

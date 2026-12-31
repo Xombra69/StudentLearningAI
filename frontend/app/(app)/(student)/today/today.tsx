@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import admin from "@/components/admin.module.css";
+import { Row, Rows } from "@/components/row";
 import { Problem, Stats } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { MyCourse, Notifications } from "@/lib/api";
@@ -56,21 +56,15 @@ function Tasks({ tasks }: { tasks: Task[] }) {
     <section className={ui.card} aria-label="Tasks due">
       <h2>Tasks due</h2>
       {tasks.length === 0 && <p className={ui.small}>Nothing is due. New work from your faculty appears here.</p>}
-      <ul className={admin.list}>
+      <Rows>
         {tasks.map((task) => (
-          <li key={task.key} className={admin.line}>
-            <span className={admin.who}>
-              <Link href={task.href}>{task.title}</Link>
-              <small>
-                {task.kind} · {task.course}
-              </small>
-            </span>
+          <Row key={task.key} href={task.href} name={task.title} about={`${task.kind} · ${task.course}`}>
             <span className={task.due && dayName(task.due) === "Today" ? `${ui.badge} ${ui.bad}` : ui.badge}>
               {dueText(task.due)}
             </span>
-          </li>
+          </Row>
         ))}
-      </ul>
+      </Rows>
     </section>
   );
 }
@@ -84,14 +78,16 @@ function Updates() {
       {items.length === 0 && (
         <p className={ui.small}>{data ? "Nothing new." : error || "Checking…"}</p>
       )}
-      <ul className={admin.list}>
+      <Rows>
         {items.map((item) => (
-          <li key={item.id} className={admin.who}>
-            {item.title}
-            <small>{item.body || fromUtc(item.created_at)}</small>
-          </li>
+          <Row
+            key={item.id}
+            href={item.link ?? "/notifications"}
+            name={item.title}
+            about={item.body || fromUtc(item.created_at)}
+          />
         ))}
-      </ul>
+      </Rows>
       <p className={styles.all}>
         <Link href="/notifications">See all notifications</Link>
       </p>

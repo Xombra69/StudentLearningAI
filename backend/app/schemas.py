@@ -497,6 +497,7 @@ class UnfinishedQuiz(BaseModel):
 
 
 class QuizResult(BaseModel):
+    id: str | None = Field(description="Empty when the questions were not kept")
     topic: str
     subject_id: int | None
     score: int
