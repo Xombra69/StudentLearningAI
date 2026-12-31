@@ -1,19 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import Calendar, { type DayMark } from "@/components/calendar";
+import { Banner, DashboardPage, Ring, Rings } from "@/components/dashboard";
+import styles from "@/components/dashboard.module.css";
 import { Row, Rows } from "@/components/row";
 import { Problem, Stats } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { DashboardNumbers, MyCourse, Notifications, Profile } from "@/lib/api";
 import { AVATARS } from "@/lib/avatars";
 import { attendancePercent, dayAndTime, dayName, plural, timeOf } from "@/lib/dates";
-import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
-import Calendar from "./calendar";
-import styles from "./dashboard.module.css";
-
-const FULL_DATE = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 type Task = { key: string; kind: "Quiz" | "Assignment"; title: string; course: string; due: string | null; href: string };
 
@@ -65,67 +62,7 @@ function dueText(due: string | null) {
   return dayName(due) === "Today" ? `Due today, ${timeOf(due)}` : `Due ${dayAndTime(due)}`;
 }
 
-function greeting(hour: number) {
-  if (hour < 12) return "Good morning";
-  return hour < 17 ? "Good afternoon" : "Good evening";
-}
-
-type BannerProps = { me: Profile | null; numbers: DashboardNumbers | null; courses: MyCourse[] | null };
-
-function Banner({ me, numbers, courses }: BannerProps) {
-  const { account } = useSession();
-  const now = new Date();
-  const facts: [string, ReactNode][] = [
-    ["Roll number", numbers && (numbers.roll_number || "Not set")],
-    ["Course", me && (me.course || "Not set")],
-    ["Year", numbers && (numbers.year ?? "Not set")],
-    ["Subjects", courses?.length],
-  ];
-  return (
-    <section className={styles.banner} aria-label="About you">
-      <div className={styles.hello}>
-        <span aria-hidden="true" className={styles.picture}>
-          {(me && AVATARS[me.avatar]?.picture) ?? account.name.trim().charAt(0).toUpperCase()}
-        </span>
-        <div>
-          <h1>
-            {greeting(now.getHours())}, {account.name}
-          </h1>
-          <p>{FULL_DATE.format(now).replace(",", "")}</p>
-        </div>
-      </div>
-      <dl className={styles.facts}>
-        {facts.map(([name, value]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value ?? "…"}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-type RingProps = { href: string; name: string; value: ReactNode; part: number; note: string };
-
-/** A box with a circle that fills up. `part` goes from 0 to 1. */
-function Ring({ href, name, value, part, note }: RingProps) {
-  return (
-    <Link href={href} className={styles.ring}>
-      <span className={styles.circle}>
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="42" />
-          {part > 0 && <circle cx="50" cy="50" r="42" pathLength="100" strokeDasharray={`${part * 100} 100`} />}
-        </svg>
-        <strong>{value}</strong>
-      </span>
-      <span className={styles.name}>{name}</span>
-      <small>{note}</small>
-    </Link>
-  );
-}
-
-function Rings({ courses, tasks }: { courses: MyCourse[]; tasks: Task[] }) {
+function Circles({ courses, tasks }: { courses: MyCourse[]; tasks: Task[] }) {
   const { data: news } = useLoad<Notifications>("/notifications", 60);
   const assignments = courses.flatMap((course) => course.assignments);
   const quizzes = courses.flatMap((course) => course.quizzes ?? []);
@@ -139,7 +76,7 @@ function Rings({ courses, tasks }: { courses: MyCourse[]; tasks: Task[] }) {
   const attended = courses.reduce((sum, course) => sum + (course.attendance?.attended ?? 0), 0);
   const percent = attendancePercent({ attended, held });
   return (
-    <div className={styles.rings}>
+    <Rings>
       <Ring
         href="/notifications"
         name="Notifications"
@@ -168,7 +105,7 @@ function Rings({ courses, tasks }: { courses: MyCourse[]; tasks: Task[] }) {
         part={(percent ?? 0) / 100}
         note={held === 0 ? "Not marked yet" : "All subjects"}
       />
-    </div>
+    </Rings>
   );
 }
 
@@ -258,27 +195,46 @@ export default function Dashboard() {
   const { data: numbers } = useLoad<DashboardNumbers>("/dashboard", 60);
   const { data: me } = useLoad<Profile>("/me", 60);
   const tasks = courses ? tasksOf(courses) : [];
+  const marks = new Map<string, DayMark>(
+    numbers?.attendance.map(({ day, attended, held }) => [
+      day,
+      { good: attended === held, text: `Attended ${attended} of ${plural(held, "class", "classes")}` },
+    ]),
+  );
   return (
-    <div className={styles.page}>
-      <div className={styles.main}>
-        <Banner me={me} numbers={numbers} courses={courses} />
-        {courses ? (
-          <>
-            <Rings courses={courses} tasks={tasks} />
-            <Tasks tasks={tasks} />
-            <Attendance courses={courses} />
-          </>
-        ) : error ? (
-          <Problem text={error} onRetry={reload} />
-        ) : (
-          <p role="status">Loading your dashboard…</p>
-        )}
-      </div>
-      <div className={styles.aside}>
-        {numbers && <Score {...numbers} />}
-        {numbers && <Streak {...numbers} />}
-        <Calendar attendance={numbers?.attendance ?? []} events={eventsOf(courses ?? [])} />
-      </div>
-    </div>
+    <DashboardPage
+      aside={
+        <>
+          {numbers && <Score {...numbers} />}
+          {numbers && <Streak {...numbers} />}
+          <Calendar
+            marks={marks}
+            events={eventsOf(courses ?? [])}
+            legend={{ good: "Present", bad: "Absent", event: "Due or exam" }}
+          />
+        </>
+      }
+    >
+      <Banner
+        picture={me ? AVATARS[me.avatar]?.picture : undefined}
+        facts={[
+          ["Roll number", numbers && (numbers.roll_number || "Not set")],
+          ["Course", me && (me.course || "Not set")],
+          ["Year", numbers && (numbers.year ?? "Not set")],
+          ["Subjects", courses?.length],
+        ]}
+      />
+      {courses ? (
+        <>
+          <Circles courses={courses} tasks={tasks} />
+          <Tasks tasks={tasks} />
+          <Attendance courses={courses} />
+        </>
+      ) : error ? (
+        <Problem text={error} onRetry={reload} />
+      ) : (
+        <p role="status">Loading your dashboard…</p>
+      )}
+    </DashboardPage>
   );
 }

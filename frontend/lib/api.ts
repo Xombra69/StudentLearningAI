@@ -117,6 +117,27 @@ export type DashboardNumbers = {
   attendance: { day: string; attended: number; held: number }[];
 };
 
+export type FacultyNumbers = {
+  department: string;
+  subjects: number;
+  students: number;
+  handed_in: number;
+  graded: number;
+  quizzes: number;
+  open_quizzes: number;
+  support: number;
+  tasks: {
+    kind: "grade" | "publish_assignment" | "publish_exam" | "draft_quiz" | "release_quiz";
+    id: string;
+    course_id: number;
+    course: string;
+    title: string;
+    count: number;
+  }[];
+  attendance: { day: string; courses: string[] }[];
+  events: { day: string; title: string }[];
+};
+
 export type Quiz = {
   id: string;
   topic: string;

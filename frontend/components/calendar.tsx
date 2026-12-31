@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { plural } from "@/lib/dates";
 import styles from "./dashboard.module.css";
 
 const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
@@ -11,18 +10,20 @@ const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const keyOf = (day: Date) =>
   `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 
+export type DayMark = { good: boolean; text: string };
+
 type Props = {
-  attendance: { day: string; attended: number; held: number }[];
-  events: Map<string, string[]>; // deadlines and exams by day, as "2026-01-06"
+  marks: Map<string, DayMark>; // coloured days, as "2026-01-06"
+  events: Map<string, string[]>; // days with a dot, such as a deadline
+  legend: { good: string; bad?: string; event: string };
 };
 
-/** One month with the student's attendance, deadlines and exams. */
-export default function Calendar({ attendance, events }: Props) {
+/** One month with attendance, deadlines and exams. */
+export default function Calendar({ marks, events, legend }: Props) {
   const [first, setFirst] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
-  const marked = new Map(attendance.map((day) => [day.day, day]));
   const today = keyOf(new Date());
   const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const move = (months: number) => setFirst(new Date(first.getFullYear(), first.getMonth() + months, 1));
@@ -47,14 +48,11 @@ export default function Calendar({ attendance, events }: Props) {
         {Array.from({ length }, (_, index) => {
           const day = new Date(first.getFullYear(), first.getMonth(), index + 1);
           const key = keyOf(day);
-          const classes = marked.get(key);
+          const mark = marks.get(key);
           const planned = events.get(key) ?? [];
-          const about = [
-            classes && `attended ${classes.attended} of ${plural(classes.held, "class", "classes")}`,
-            ...planned,
-          ].filter(Boolean);
+          const about = [...(mark ? [mark.text] : []), ...planned];
           const look = [
-            classes && (classes.attended < classes.held ? styles.absent : styles.present),
+            mark && (mark.good ? styles.present : styles.absent),
             planned.length > 0 && styles.planned,
             key === today && styles.now,
           ];
@@ -73,9 +71,9 @@ export default function Calendar({ attendance, events }: Props) {
         })}
       </ol>
       <ul className={styles.legend} aria-label="Colours">
-        <li><i className={styles.present} />Present</li>
-        <li><i className={styles.absent} />Absent</li>
-        <li><i className={styles.dot} />Due or exam</li>
+        <li><i className={styles.present} />{legend.good}</li>
+        {legend.bad && <li><i className={styles.absent} />{legend.bad}</li>}
+        <li><i className={styles.dot} />{legend.event}</li>
       </ul>
     </section>
   );

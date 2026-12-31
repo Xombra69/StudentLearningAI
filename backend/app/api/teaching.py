@@ -6,9 +6,9 @@ from fastapi import APIRouter, File, Form, Response, UploadFile
 
 from app.core.identity import Faculty, Person, Student
 from app.schemas import (AssignmentInput, AssignmentUpload, AttendanceDay, AttendanceSave, CourseName,
-                         Deadline, ExamRegister, Grade, HandInRegister, HandInsSave, MarksSave, MyCourse, Publish,
-                         RecordId, SharedStudy, TaughtCourse)
-from app.services import hand_ins, marks_file, teaching
+                         Deadline, ExamRegister, FacultyDashboard, Grade, HandInRegister, HandInsSave,
+                         MarksSave, MyCourse, Publish, RecordId, SharedStudy, TaughtCourse)
+from app.services import faculty_dashboard, hand_ins, marks_file, teaching
 
 router = APIRouter(tags=["Teaching"])
 
@@ -48,6 +48,12 @@ def read_question_file(person: Person, file_id: str):
 def _answer(record, data):
     return Response(data, media_type=hand_ins.TYPES[record["kind"]],
                     headers={"Content-Disposition": "attachment"})
+
+
+@router.get("/teaching/dashboard", response_model=FacultyDashboard)
+def dashboard(faculty: Faculty):
+    """What waits for the teacher, over all their subjects."""
+    return faculty_dashboard.read(faculty["id"])
 
 
 @router.get("/teaching/courses", response_model=list[CourseName])

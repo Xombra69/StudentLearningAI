@@ -3,7 +3,6 @@
 import { Row, Rows } from "@/components/row";
 import type { TaughtCourse } from "@/lib/api";
 import { plural } from "@/lib/dates";
-import { useSession } from "@/lib/session";
 import Courses from "./courses";
 import MarksDownload from "./marks-download";
 
@@ -46,10 +45,9 @@ function lines(course: TaughtCourse) {
 }
 
 export default function Teaching() {
-  const { account } = useSession();
   return (
     <Courses
-      title={`Hello, ${account.name}`}
+      title="My subjects"
       lead="These are the subjects you teach. Students see a result only after you publish it."
     >
       {(course) => (

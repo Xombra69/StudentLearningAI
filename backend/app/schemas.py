@@ -628,6 +628,39 @@ class Dashboard(BaseModel):
     attendance: list[DayAttended]
 
 
+class FacultyTask(BaseModel):
+    kind: Literal["grade", "publish_assignment", "publish_exam", "draft_quiz", "release_quiz"]
+    id: str
+    course_id: int
+    course: str
+    title: str
+    count: int = Field(description="How many students it is about")
+
+
+class DayMarked(BaseModel):
+    day: date
+    courses: list[str]
+
+
+class DayEvent(BaseModel):
+    day: date
+    title: str
+
+
+class FacultyDashboard(BaseModel):
+    department: str
+    subjects: int
+    students: int
+    handed_in: int
+    graded: int
+    quizzes: int
+    open_quizzes: int
+    support: int = Field(description="Students on the support list")
+    tasks: list[FacultyTask]
+    attendance: list[DayMarked]
+    events: list[DayEvent]
+
+
 class Exam(BaseModel):
     state: Literal["none", "passed", "today", "ahead"]
     days: int | None
