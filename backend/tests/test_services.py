@@ -20,18 +20,14 @@ def test_profiles():
 
 
 def test_subject_names_are_unique_per_student(sid):
-    graphs = subjects.create(sid, " Graphs ")
-    cooking = subjects.create(sid, "Cooking")
-    with pytest.raises(ValueError, match="already have a subject called GRAPHS"):
-        subjects.create(sid, "GRAPHS")
-    with pytest.raises(ValueError, match="Enter a subject name"):
-        subjects.create(sid, "  ")
+    graphs = db.add_subject(sid, "Graphs")
+    cooking = db.add_subject(sid, "Cooking")
     for name in ("cooking", " "):
         with pytest.raises(ValueError, match="not already using"):
             subjects.rename(sid, graphs, name)
     subjects.rename(sid, graphs, "GRAPHS")          # changing only the capitals is fine
     assert subjects.names(sid) == {cooking: "Cooking", graphs: "GRAPHS"}
-    assert subjects.create(add_student("Two", "BSc"), "Graphs")
+    assert db.add_subject(add_student("Two", "BSc"), "Graphs")
 
 
 @pytest.mark.parametrize("days, state, urgency", [

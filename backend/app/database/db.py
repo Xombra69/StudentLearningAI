@@ -229,7 +229,7 @@ def set_daily_limit(student_id, minutes):
 # ---- Subjects ----
 
 SUBJECT = ("SELECT id, student_id, name, exam_date, course_id, (SELECT c.code FROM app.courses c "
-           "WHERE c.id = course_id) AS course FROM app.study_subjects WHERE student_id = %s")
+           "WHERE c.id = course_id) AS course, enrolled_course_id IS NOT NULL AS enrolled FROM app.study_subjects WHERE student_id = %s")
 
 
 def add_subject(student_id, name):
@@ -562,21 +562,26 @@ def add_quiz_result(student_id, topic, score, total, mistakes=(), subject_id=Non
         return add_attempt(student_id, quiz_id, score, total, mistakes)
 
 
+# A class quiz belongs to the subject that its course gave the student. The database shows its
+# result only once faculty have released it
+TAKEN = ("FROM app.quiz_attempts a JOIN app.quizzes q ON q.id = a.quiz_id "
+         "LEFT JOIN app.study_subjects s ON s.enrolled_course_id = q.course_id "
+         "AND s.student_id = a.student_id ")
+
+
 def get_quiz_history(student_id, with_id=False):
-    """The newest first. with_id adds the quiz that can be opened again: results from the first
-    app have no questions, so there it is empty."""
-    quiz_id = ("CASE WHEN EXISTS (SELECT 1 FROM app.quiz_questions x WHERE x.quiz_id = q.id) "
-               "THEN q.id END AS id, " if with_id else "")
+    """Practice and class quizzes, the newest first. with_id adds the kind, and the quiz that can
+    be opened again: results from the first app have no questions, so there it is empty."""
+    more = ("CASE WHEN EXISTS (SELECT 1 FROM app.quiz_questions x WHERE x.quiz_id = q.id) "
+            "THEN q.id END AS id, q.kind, " if with_id else "")
     return _all(student_id,
-                f"SELECT {quiz_id}q.topic, a.score, a.total, a.submitted_at AS taken_at, q.subject_id "
-                "FROM app.quiz_attempts a JOIN app.quizzes q ON q.id = a.quiz_id "
-                "WHERE a.student_id = %s AND q.kind = 'practice' ORDER BY a.id DESC", (student_id,))
+                f"SELECT {more}q.topic, a.score, a.total, a.submitted_at AS taken_at, "
+                f"coalesce(q.subject_id, s.id) AS subject_id {TAKEN}"
+                "WHERE a.student_id = %s ORDER BY a.id DESC", (student_id,))
 
 
 def get_mistakes(student_id):
     return _all(student_id,
-                "SELECT q.topic, q.subject_id, a.id AS quiz_id, i.question, i.correct_answer "
-                "FROM app.attempt_answers i JOIN app.quiz_attempts a ON a.id = i.attempt_id "
-                "JOIN app.quizzes q ON q.id = a.quiz_id "
-                "WHERE a.student_id = %s AND q.kind = 'practice' AND NOT i.is_correct "
-                "ORDER BY i.id DESC", (student_id,))
+                "SELECT q.topic, coalesce(q.subject_id, s.id) AS subject_id, a.id AS quiz_id, "
+                f"i.question, i.correct_answer {TAKEN}JOIN app.attempt_answers i ON i.attempt_id = a.id "
+                "WHERE a.student_id = %s AND NOT i.is_correct ORDER BY i.id DESC", (student_id,))

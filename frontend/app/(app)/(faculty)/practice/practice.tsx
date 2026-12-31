@@ -17,7 +17,7 @@ function Students({ courseId, enrolled }: { courseId: number; enrolled: number }
   if (!data) {
     return error ? <Problem text={error} onRetry={reload} /> : <p role="status">Loading the results…</p>;
   }
-  if (data.length === 0) return <p>No student shares a subject with this course yet.</p>;
+  if (data.length === 0) return <p>No student shares practice results for this subject yet.</p>;
   return (
     <>
       <p>
@@ -53,7 +53,7 @@ export default function Practice() {
   return (
     <Courses
       title="Shared practice"
-      lead="Results of practice quizzes, only from students who chose to share a subject with your course. Practice is for learning: it is not a mark, and it does not count for the support list. A student who is not here has not done anything wrong."
+      lead="Results of practice quizzes, only from students who chose to share them with you. Practice is for learning: it is not a mark, and it does not count for the support list. A student who is not here has not done anything wrong."
     >
       {(course) => <Students courseId={course.id} enrolled={course.students} />}
     </Courses>

@@ -10,7 +10,7 @@ from app.core.errors import NotFound, RuleError
 from app.core.identity import Student
 from app.rag import library
 from app.schemas import Job, LibraryFile, MoveFile, PastedNotes, RecordId
-from app.services import jobs, material
+from app.services import jobs, material, subjects
 
 router = APIRouter(tags=["Library"])
 MAX_FILES = 5
@@ -90,7 +90,10 @@ def remove_file(student: Student, subject_id: RecordId, name: str):
 
 @router.delete("/subjects/{subject_id}", status_code=204, tags=["Subjects"])
 def delete_subject(student: Student, subject_id: RecordId):
-    """Delete a subject and its files. Tasks and quiz history are kept."""
+    """Delete a subject and its files. Tasks and quiz history are kept. Works only for one that
+    the student made: the others belong to their course."""
+    if find(student, subject_id)["enrolled"]:
+        raise RuleError(subjects.FROM_COLLEGE)
     if not library.delete_subject(student["id"], subject_id):
         raise NotFound("Subject")
     return Response(status_code=204)

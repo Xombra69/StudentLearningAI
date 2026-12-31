@@ -43,7 +43,7 @@ function Questions({ quiz, handedIn }: { quiz: TaughtQuiz; handedIn: number }) {
 
 function Scores({ quiz }: { quiz: TaughtQuiz }) {
   if (quiz.students.length === 0) {
-    return <p>This course has no students yet. An administrator adds them.</p>;
+    return <p>This subject has no students yet. An administrator adds them.</p>;
   }
   return (
     <ul className={admin.list} aria-label={`Scores of ${quiz.topic}`}>

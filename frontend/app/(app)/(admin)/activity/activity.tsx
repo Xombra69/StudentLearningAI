@@ -94,7 +94,7 @@ export default function Activity() {
           }}
         >
           <label className={ui.field}>
-            Search by person, roll number, exam or course code
+            Search by person, roll number, exam or subject code
             <input name="search" type="search" maxLength={100} />
           </label>
           <button type="submit" className={ui.button}>

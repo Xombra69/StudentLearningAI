@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import admin from "@/components/admin.module.css";
 import ui from "@/components/ui.module.css";
-import { ApiError, type Course, type CoursePeopleAdded, type NewPerson, type Person } from "@/lib/api";
+import { ApiError, type Course, type CoursePeopleAdded, type NewPerson, type Person, type Programme } from "@/lib/api";
 import { plural } from "@/lib/dates";
 import { MOST_ROWS, readPeople, textOf, type Row } from "@/lib/people-file";
 import { explain, useSession } from "@/lib/session";
@@ -17,10 +17,11 @@ type Result = { ok: boolean; text: string };
 
 export default function ImportPeople({ people, onAdded }: Props) {
   const { request } = useSession();
-  const courses = useLoad<Course[]>("/admin/courses");
+  const programmes = useLoad<Programme[]>("/admin/programmes");
+  const subjects = useLoad<Course[]>("/admin/courses");
   const [text, setText] = useState("");
   const [role, setRole] = useState<"student" | "faculty">("student");
-  const [courseId, setCourseId] = useState("");
+  const [groupId, setGroupId] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [results, setResults] = useState<Record<string, Result>>({});
   const [busy, setBusy] = useState(false);
@@ -28,6 +29,15 @@ export default function ImportPeople({ people, onAdded }: Props) {
   // Leaving the page or signing out stops the import. Doing it again carries on
   const running = useRef(false);
   useEffect(() => () => void (running.current = false), []);
+
+  // Students join a course with all its subjects, and faculty the subject they teach
+  const groups: { id: number; name: string }[] =
+    role === "student"
+      ? (programmes.data ?? [])
+      : (subjects.data ?? []).map(({ id, code, name, term }) => ({
+          id,
+          name: [code, name, term].filter(Boolean).join(" · "),
+        }));
 
   const existing = new Map(people.map((person) => [person.email, person]));
   function stateOf(row: Row): Result & { add: boolean } {
@@ -111,21 +121,21 @@ export default function ImportPeople({ people, onAdded }: Props) {
       }
     }
 
-    const course = courses.data?.find((c) => String(c.id) === courseId);
+    const group = groups.find((g) => String(g.id) === groupId);
     const parts = [`${plural(added, "person").replace("persons", "people")} added.`];
     let ok = !stopped && refused === 0;
     if (refused > 0) parts.push(`${refused} could not be added: see the list.`);
-    if (course && ready.length > 0 && running.current) {
+    if (group && ready.length > 0 && running.current) {
       try {
-        const answer = await request<CoursePeopleAdded>(
-          `/admin/courses/${course.id}/people`, "POST", { emails: ready },
+        const answer = await request<Pick<CoursePeopleAdded, "problems">>(
+          `/admin/${role === "student" ? "programmes" : "courses"}/${group.id}/people`, "POST", { emails: ready },
         );
         const joined = ready.length - answer.problems.length;
-        parts.push(`${joined} of the list ${joined === 1 ? "is" : "are"} in ${course.code} now.`);
+        parts.push(`${joined} of the list ${joined === 1 ? "is" : "are"} in ${group.name} now.`);
         if (answer.problems.length > 0) ok = false;
       } catch (problem) {
         ok = false;
-        parts.push(`They could not join ${course.code}: ${explain(problem)}`);
+        parts.push(`They could not join ${group.name}: ${explain(problem)}`);
       }
     }
     if (unsent > 0) {
@@ -159,6 +169,7 @@ export default function ImportPeople({ people, onAdded }: Props) {
             onChange={(event) => {
               setRole(event.target.value as typeof role);
               setResults({});
+              setGroupId("");
             }}
           >
             <option value="student">a student</option>
@@ -166,12 +177,12 @@ export default function ImportPeople({ people, onAdded }: Props) {
           </select>
         </label>
         <label className={ui.field}>
-          Add them to a course (optional)
-          <select value={courseId} disabled={busy} onChange={(event) => setCourseId(event.target.value)}>
-            <option value="">No course</option>
-            {courses.data?.map((course) => (
-              <option key={course.id} value={course.id}>
-                {[course.code, course.name, course.term].filter(Boolean).join(" · ")}
+          {role === "student" ? "Add them to a course (optional)" : "Add them to a subject (optional)"}
+          <select value={groupId} disabled={busy} onChange={(event) => setGroupId(event.target.value)}>
+            <option value="">{role === "student" ? "No course" : "No subject"}</option>
+            {groups.map((group) => (
+              <option key={group.id} value={group.id}>
+                {group.name}
               </option>
             ))}
           </select>
@@ -189,7 +200,9 @@ export default function ImportPeople({ people, onAdded }: Props) {
           />
         </label>
       </div>
-      {courses.error && <p role="alert" className={ui.problem}>{courses.error}</p>}
+      {(programmes.error || subjects.error) && (
+        <p role="alert" className={ui.problem}>{programmes.error || subjects.error}</p>
+      )}
       <label className={ui.field}>
         Or paste the list here
         <textarea
@@ -240,12 +253,12 @@ export default function ImportPeople({ people, onAdded }: Props) {
             <button
               type="button"
               className={ui.primary}
-              disabled={busy || !useful || (toAdd === 0 && !courseId)}
+              disabled={busy || !useful || (toAdd === 0 && !groupId)}
               onClick={() => start(rows)}
             >
               {toAdd > 0
                 ? `Add ${plural(toAdd, "person").replace("persons", "people")} and email them`
-                : "Add them to the course"}
+                : `Add them to the ${role === "student" ? "course" : "subject"}`}
             </button>
             {busy && (
               <button type="button" className={ui.button} onClick={() => (running.current = false)}>

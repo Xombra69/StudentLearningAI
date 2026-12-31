@@ -187,7 +187,7 @@ def test_google_keys_are_kept_and_renewed(monkeypatch):
 def test_each_role_only_reaches_its_own_requests(as_, server):
     paths = server.get("/openapi.json").json()["paths"]
     for path, methods in paths.items():
-        if path in ("/health", "/account"):
+        if path in ("/health", "/account") or path.startswith("/hand-in-files"):    # see test_hand_ins
             continue
         owner = {"admin": "Admin", "teaching": "Teacher"}.get(path.split("/")[1], "Student")
         blocked = {"Admin", "Teacher", "Student"} - {owner}
@@ -202,9 +202,9 @@ def test_each_role_only_reaches_its_own_requests(as_, server):
 
 
 def test_students_use_the_api_with_their_token(as_, people):
-    assert as_("Student", "POST", "/subjects", json={"name": "Maths"}).status_code == 201
-    assert [s["name"] for s in as_("Student", "GET", "/subjects").json()] == ["Maths"]
-    assert as_("Outsider", "GET", "/subjects").json() == []
+    assert as_("Student", "POST", "/notes", json={"title": "Maths", "content": "Text"}).status_code == 201
+    assert [n["title"] for n in as_("Student", "GET", "/notes").json()] == ["Maths"]
+    assert as_("Outsider", "GET", "/notes").json() == []
 
 
 # ---- Accounts ----

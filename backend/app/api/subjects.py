@@ -4,7 +4,7 @@ from app.agents import performance_agent
 from app.core.errors import NotFound
 from app.core.identity import Student
 from app.database import db
-from app.schemas import (PlanCreate, PlanResult, RecordId, Subject, SubjectCreate,
+from app.schemas import (PlanCreate, PlanResult, RecordId, Subject,
                          SubjectDetail, SubjectUpdate)
 from app.services import planner, subjects
 
@@ -32,11 +32,6 @@ def describe(student, subject):
 def list_subjects(student: Student):
     with db.transaction():
         return [describe(student, s) for s in db.list_subjects(student["id"])]
-
-
-@router.post("", response_model=SubjectDetail, status_code=201)
-def create_subject(student: Student, new: SubjectCreate):
-    return describe(student, find(student, subjects.create(student["id"], new.name)))
 
 
 @router.get("/{subject_id}", response_model=SubjectDetail)

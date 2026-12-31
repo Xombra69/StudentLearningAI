@@ -15,7 +15,7 @@ type Props = {
   onSave: (values: CourseValues) => Promise<void>;
 };
 
-/** For a new course, or for changing the one that is given. */
+/** For a new subject, or for changing the one that is given. */
 export default function CourseForm({ course, button, done, onSave }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ ok: true, text: "" });

@@ -4,36 +4,46 @@ import { useState } from "react";
 import admin from "@/components/admin.module.css";
 import Confirm from "@/components/confirm";
 import ui from "@/components/ui.module.css";
-import type { CourseDetail, CourseMember, CoursePeopleAdded, Person } from "@/lib/api";
+import type { CourseMember, CoursePeopleAdded, Person } from "@/lib/api";
 import { explain, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 
 const SUGGESTIONS = 8;
 const MOST_AT_ONCE = 500;
 
-type Props = { course: CourseDetail; onChange: (course: CourseDetail) => void };
+type Props<Group> = {
+  of: Group;
+  name: string;
+  path: string;
+  roles: ("faculty" | "student")[];
+  onAdd: (emails: string[]) => Promise<{ changed: Group; problems: CoursePeopleAdded["problems"] }>;
+  onChange: (group: Group) => void;
+};
 
-export default function CoursePeople({ course, onChange }: Props) {
+/** The people of a subject, or the students of a course. */
+export default function People<Group extends { people: CourseMember[] }>({
+  of, name, path, roles, onAdd, onChange,
+}: Props<Group>) {
   const { request } = useSession();
   const everyone = useLoad<Person[]>("/admin/people");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const members = new Set(course.people.map((person) => person.id));
+  const members = new Set(of.people.map((person) => person.id));
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const found = words.length
     ? (everyone.data ?? []).filter((person) => {
         const text = [person.name, person.email, person.roll_number, person.programme,
           person.year && `year ${person.year}`, person.department].join(" ").toLowerCase();
         return (
-          person.role !== "admin" && person.active && !members.has(person.id) &&
+          (roles as string[]).includes(person.role) && person.active && !members.has(person.id) &&
           words.every((word) => text.includes(word))
         );
       })
     : [];
 
-  async function run(work: () => Promise<CourseDetail>) {
+  async function run(work: () => Promise<Group>) {
     setBusy(true);
     setError("");
     try {
@@ -46,25 +56,23 @@ export default function CoursePeople({ course, onChange }: Props) {
 
   const add = (people: Person[]) =>
     run(async () => {
-      const answer = await request<CoursePeopleAdded>(`/admin/courses/${course.id}/people`, "POST", {
-        emails: people.map((person) => person.email),
-      });
+      const answer = await onAdd(people.map((person) => person.email));
       if (answer.problems.length > 0) {
         setError(answer.problems.map((p) => `${p.email}: ${p.message}`).join(" "));
       }
-      return answer.course;
+      return answer.changed;
     });
 
   const remove = (person: CourseMember) =>
-    run(() => request<CourseDetail>(`/admin/courses/${course.id}/people/${person.id}`, "DELETE"));
+    run(() => request<Group>(`${path}/people/${person.id}`, "DELETE"));
 
-  const groups = [
-    { name: "Faculty", people: course.people.filter((p) => p.role === "faculty") },
-    { name: "Students", people: course.people.filter((p) => p.role === "student") },
-  ];
+  const groups = roles.map((role) => ({
+    name: role === "faculty" ? "Faculty" : "Students",
+    people: of.people.filter((p) => p.role === role),
+  }));
 
   return (
-    <section className={ui.card} aria-label={`People of ${course.code}`}>
+    <section className={ui.card} aria-label={`People of ${name}`}>
       <h2>People</h2>
       <label className={ui.field}>
         Find someone to add: name, email, roll number, programme or department
@@ -105,7 +113,7 @@ export default function CoursePeople({ course, onChange }: Props) {
             <Confirm
               key={search}
               label={`Add all ${found.length}`}
-              question={`Add all ${found.length} people who match “${search.trim()}” to ${course.code}?`}
+              question={`Add all ${found.length} people who match “${search.trim()}” to ${name}?`}
               yes="Add them"
               busy={busy}
               onYes={() => add(found)}
@@ -134,7 +142,7 @@ export default function CoursePeople({ course, onChange }: Props) {
                 </span>
                 <Confirm
                   label="Remove"
-                  question={`Remove ${person.name} from ${course.code}? Their account stays.`}
+                  question={`Remove ${person.name} from ${name}? Their account stays.`}
                   yes="Remove"
                   busy={busy}
                   onYes={() => remove(person)}

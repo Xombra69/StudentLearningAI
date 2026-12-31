@@ -1,0 +1,51 @@
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  list-style: none;
+}
+
+.files[class] {
+  padding-left: 0;
+}
+
+.files button {
+  min-height: 2.75rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--background);
+  font: inherit;
+  font-size: 1rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.files button:hover {
+  border-color: var(--text);
+}
+
+.viewer {
+  max-width: min(96vw, 70rem);
+  max-height: 96dvh;
+  margin: auto;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.viewer::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.viewer img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: 0.75rem;
+}

@@ -7,6 +7,9 @@ from app.database import db
 from app.utils import clock
 
 
+FROM_COLLEGE = "This subject belongs to your course, so only an administrator can change or remove it."
+
+
 def names(student_id):
     return {s["id"]: s["name"] for s in db.list_subjects(student_id)}
 
@@ -16,17 +19,11 @@ def _is_taken(student_id, name, except_id=None):
                                if s["id"] != except_id}
 
 
-def create(student_id, name):
-    name = name.strip()
-    if not name:
-        raise RuleError("Enter a subject name.")
-    if _is_taken(student_id, name):
-        raise RuleError(f"You already have a subject called {name}.")
-    return db.add_subject(student_id, name)
-
-
 def rename(student_id, subject_id, name):
     name = name.strip()
+    subject = db.get_subject(student_id, subject_id)
+    if subject["enrolled"] and name != subject["name"]:
+        raise RuleError(FROM_COLLEGE)
     if not name or _is_taken(student_id, name, except_id=subject_id):
         raise RuleError("Choose a name you are not already using.")
     db.rename_subject(student_id, subject_id, name)
@@ -37,7 +34,7 @@ def share(student_id, subject_id, course_id):
     try:
         db.set_course(student_id, subject_id, course_id)
     except ForeignKeyViolation:
-        raise RuleError("You are not in this course. Open the page again.") from None
+        raise RuleError("You do not take this subject. Open the page again.") from None
 
 
 def exam_status(exam_date, today=None):

@@ -65,7 +65,7 @@ export default function AddPerson({ onAdded }: { onAdded: (person: NewPerson) =>
       <RoleFields key={role} role={role} />
       {role === "admin" && (
         <p className={ui.small}>
-          An administrator can add and switch off anyone, and change every course.
+          An administrator can add and switch off anyone, and change every course and subject.
         </p>
       )}
       <div className={ui.row}>

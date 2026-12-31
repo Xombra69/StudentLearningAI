@@ -223,3 +223,23 @@ def test_a_long_text_is_shortened_to_the_topic():
     pages = ["filler words " * 5000 + "photosynthesis happens in leaves " + "other words " * 5000]
     chosen = quiz_agent.closest_passages("Photosynthesis", pages)
     assert len(chosen) == 80 and any("photosynthesis" in p["text"] for p in chosen)
+
+
+def test_released_results_count_in_the_history_and_progress(as_, quiz, teach):  # noqa: F811
+    def history():
+        return as_("Student", "GET", "/quizzes/history").json()
+
+    teach("open")
+    hand_in(as_, quiz, "a", None)
+    teach("close")
+    assert history() == []                                      # not before the results are out
+    teach("publish", published=True)
+    seen, = history()
+    subject, = as_("Student", "GET", "/subjects").json()
+    assert (seen["id"], seen["kind"], seen["topic"], seen["score"], seen["total"]) == (
+        quiz, "class", "Loops", 1, 2)
+    assert (seen["subject_id"], subject["quizzes"]) == (subject["id"], 1)
+    assert "Loops" in as_("Student", "GET", "/progress").text
+    assert as_("Second", "GET", "/quizzes/history").json() == []
+    teach("publish", published=False)
+    assert history() == []

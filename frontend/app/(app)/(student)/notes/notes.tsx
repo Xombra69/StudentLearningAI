@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect } from "react";
 import Back from "@/components/back";
@@ -10,7 +11,6 @@ import type { FilesAdded, LibraryFile, NoteSummary, Subject } from "@/lib/api";
 import { useJob } from "@/lib/use-job";
 import { useLoad } from "@/lib/use-load";
 import AddFiles from "./add-files";
-import AddSubject from "./add-subject";
 import FilePage from "./file-page";
 import NotesList from "./notes-list";
 import styles from "./notes-page.module.css";
@@ -101,8 +101,13 @@ function Subjects({ topic, subjectId, addTo, file, settings }: Wanted) {
       <h1 className={ui.title}>Notes</h1>
       <p className={ui.lead}>Add your notes to a subject, then click the subject to make notes from them.</p>
       <div className={styles.adders}>
-        {subjects.data.length > 0 && <AddFiles subjects={subjects.data} start={addTo} job={adding} />}
-        <AddSubject onAdded={(added) => update((old) => [...old, added])} />
+        {subjects.data.length > 0 ? (
+          <AddFiles subjects={subjects.data} start={addTo} job={adding} />
+        ) : (
+          <p className={ui.card}>
+            You have no subjects yet. <Link href="/registration">Register for a course</Link> to get them.
+          </p>
+        )}
       </div>
       <SubjectTiles subjects={subjects.data} files={files.data} notes={notes.data} />
       {others.length > 0 && (

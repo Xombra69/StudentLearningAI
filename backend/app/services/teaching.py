@@ -14,7 +14,7 @@ LOW_AVERAGE = 40        # percent
 MOST_ABSENCES = 2
 MOST_MISSED = 2
 
-NOT_ENROLLED = "Someone in this list is no longer in the course. Open the page again."
+NOT_ENROLLED = "Someone in this list no longer takes this subject. Open the page again."
 RESULTS = """
     SELECT m.course_id, m.student_id, 'exams' AS kind, 100 * m.marks / e.max_marks AS percent,
            m.absent, false AS missed
@@ -24,6 +24,14 @@ RESULTS = """
            s.submitted_at IS NULL AND a.due_at < now()
     FROM app.assignment_submissions s JOIN app.assignments a ON a.id = s.assignment_id"""
 
+
+# The files a student handed in for an assignment
+FILES = """coalesce((
+    SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'kind', f.kind, 'size', f.size)
+                     ORDER BY f.position)
+    FROM app.submission_files f WHERE f.assignment_id = s.assignment_id
+        AND f.student_id = s.student_id), '[]') AS files"""
+HAS_FILES = "This student handed in files, so their work stays recorded as handed in."
 
 # How far a class quiz is. A quiz that is open can still close by itself at closes_at
 QUIZ_STATE = """CASE WHEN q.status = 'draft' THEN 'draft' WHEN q.results_released THEN 'released'
@@ -52,7 +60,7 @@ def courses(faculty_id):
 
 def course(faculty_id, course_id):
     with db.get_connection(faculty_id) as conn:
-        found = _one(conn, "Course", "SELECT id, code, name, term FROM app.courses WHERE id = %s",
+        found = _one(conn, "Subject", "SELECT id, code, name, term FROM app.courses WHERE id = %s",
                      (course_id,))
         students = conn.execute("SELECT count(*) AS n FROM app.enrolments WHERE course_id = %s",
                                 (course_id,)).fetchone()["n"]
@@ -110,7 +118,7 @@ def support(conn, course_id=None):
 
 def shared_practice(faculty_id, course_id):
     with db.get_connection(faculty_id) as conn:
-        _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+        _one(conn, "Subject", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
         students = _rows(conn, """
             SELECT u.id, u.name, p.roll_number, s.minutes, s.days, s.missed, s.quizzes
             FROM app.shared_study(%s) s JOIN app.users u ON u.id = s.student_id
@@ -193,7 +201,7 @@ def _assignment(conn, assignment_id):
 
 def add_assignment(faculty_id, course_id, title, due_at, instructions="", max_marks=None):
     with db.get_connection(faculty_id) as conn:
-        _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+        _one(conn, "Subject", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
         conn.execute("INSERT INTO app.assignments (institution_id, course_id, created_by, title, "
                      "instructions, due_at, max_marks) "
                      "VALUES (app.my_institution(), %s, %s, %s, %s, %s, %s)",
@@ -227,10 +235,10 @@ def delete_assignment(faculty_id, assignment_id):
 
 def _hand_ins(conn, assignment_id):
     assignment = _assignment(conn, assignment_id)
-    students = _rows(conn, """
+    students = _rows(conn, f"""
         SELECT u.id, u.name, p.roll_number, s.marks, coalesce(s.feedback, '') AS feedback,
                CASE WHEN s.id IS NOT NULL THEN s.submitted_at IS NOT NULL END AS handed_in,
-               coalesce(s.published, false) AS published
+               coalesce(s.published, false) AS published, s.submitted_at AS handed_in_at, {FILES}
         FROM app.enrolments e JOIN app.users u ON u.id = e.student_id
         LEFT JOIN app.student_profiles p ON p.user_id = u.id
         LEFT JOIN app.assignment_submissions s ON s.student_id = u.id AND s.assignment_id = %s
@@ -257,6 +265,10 @@ def save_hand_ins(faculty_id, assignment_id, entries):
                     raise RuleError("Only work that was handed in can have marks.")
                 if marks is not None and highest is None:
                     raise RuleError("This assignment has no maximum marks. Set them first.")
+                if not entry["handed_in"] and conn.execute(
+                        "SELECT 1 FROM app.submission_files WHERE assignment_id = %s AND student_id = %s",
+                        (assignment_id, student)).fetchone():
+                    raise RuleError(HAS_FILES)
                 if entry["handed_in"] is None:
                     conn.execute("DELETE FROM app.assignment_submissions "
                                  "WHERE assignment_id = %s AND student_id = %s",
@@ -289,7 +301,7 @@ def publish_hand_ins(faculty_id, assignment_id, published):
 # ---- Attendance ----
 
 def _attendance(conn, course_id, day):
-    _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+    _one(conn, "Subject", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
     days = [row["day"] for row in _rows(
         conn, "SELECT DISTINCT day FROM app.attendance WHERE course_id = %s ORDER BY day DESC",
         (course_id,))]
@@ -319,7 +331,7 @@ def save_attendance(faculty_id, course_id, day, entries):
         raise RuleError("This day is still to come. Choose today or an earlier day.")
     try:
         with db.get_connection(faculty_id) as conn:
-            _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+            _one(conn, "Subject", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
             for entry in entries:
                 if entry["present"] is None:
                     conn.execute("DELETE FROM app.attendance WHERE course_id = %s AND day = %s "
@@ -338,7 +350,7 @@ def save_attendance(faculty_id, course_id, day, entries):
 def delete_attendance(faculty_id, course_id, day):
     """For a day without a class that was saved by mistake."""
     with db.get_connection(faculty_id) as conn:
-        _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+        _one(conn, "Subject", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
         conn.execute("DELETE FROM app.attendance WHERE course_id = %s AND day = %s",
                      (course_id, day))
         return _attendance(conn, course_id, day)
@@ -356,14 +368,17 @@ def my_courses(student_id):
                    coalesce(m.absent, false) AS absent, m.id IS NOT NULL AS published
             FROM app.exams e LEFT JOIN app.exam_marks m ON m.exam_id = e.id AND m.student_id = %s
             ORDER BY e.exam_date NULLS LAST, e.id""", (student_id,))
-        assignments = _rows(conn, """
+        assignments = _rows(conn, f"""
             SELECT a.course_id, a.id, a.title, a.instructions, a.due_at, a.max_marks, s.marks,
                    a.due_at < now() AS past, coalesce(s.feedback, '') AS feedback,
                    CASE WHEN s.id IS NOT NULL THEN s.submitted_at IS NOT NULL END AS handed_in,
-                   s.id IS NOT NULL AS published
+                   s.id IS NOT NULL AS published,
+                   (SELECT min(f.created_at) FROM app.submission_files f
+                    WHERE f.assignment_id = a.id AND f.student_id = %s) AS handed_in_at,
+                   {FILES.replace("s.assignment_id", "a.id").replace("s.student_id", "app.me()")}
             FROM app.assignments a
             LEFT JOIN app.assignment_submissions s ON s.assignment_id = a.id AND s.student_id = %s
-            ORDER BY a.due_at DESC, a.id""", (student_id,))
+            ORDER BY a.due_at DESC, a.id""", (student_id, student_id))
         quizzes = _rows(conn, f"""
             SELECT q.course_id, q.id, q.topic, q.opens_at, q.closes_at, {QUIZ_STATE} AS state,
                    app.handed_in_at(q.id) AS handed_in_at, a.score, a.total

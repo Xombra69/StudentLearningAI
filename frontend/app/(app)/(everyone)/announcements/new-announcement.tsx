@@ -44,11 +44,11 @@ export default function NewAnnouncement({ onPosted }: { onPosted: (all: Announce
     return courses.error ? (
       <Problem text={courses.error} onRetry={courses.reload} />
     ) : (
-      <p role="status">Loading your courses…</p>
+      <p role="status">Loading your subjects…</p>
     );
   }
   if (!isAdmin && courses.data.length === 0) {
-    return <p className={ui.card}>You can post here once an administrator adds you to a course.</p>;
+    return <p className={ui.card}>You can post here once an administrator adds you to a subject.</p>;
   }
   return (
     <section className={ui.card} aria-labelledby="new-announcement">

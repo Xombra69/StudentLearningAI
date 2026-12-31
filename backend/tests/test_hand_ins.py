@@ -1,0 +1,106 @@
+"""Students hand in assignments as photos, PDF or Word files, and faculty open them."""
+import io
+import zipfile
+
+import pytest
+
+from app import storage
+from tests.database import root
+from tests.test_courses import course, join  # noqa: F401  (fixtures)
+from tests.test_sign_in import add_user, as_, fake, people  # noqa: F401
+from tests.test_teaching import HOMEWORK, exam, hand_in  # noqa: F401
+
+PHOTO = b"\xff\xd8\xff\xe0 a photo"
+
+
+def word():
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as out:
+        out.writestr("word/document.xml", "<w/>")
+    return data.getvalue()
+
+
+@pytest.fixture
+def essay(as_, exam, course):  # noqa: F811
+    made = as_("Teacher", "POST", f"/teaching/courses/{course}/assignments",
+               json={**HOMEWORK, "due_at": "2099-01-10T18:00"})
+    return made.json()["assignments"][0]["id"]
+
+
+def send(as_, essay, *files, who="Student"):  # noqa: F811
+    return as_(who, "POST", f"/assignments/{essay}/files",
+               files=[("files", (name, data)) for name, data in files])
+
+
+def mine(answer):
+    return answer.json()[0]["assignments"][0]
+
+
+def stored():
+    return [f for f in storage.FILES_DIR.rglob("*") if f.is_file()]
+
+
+def test_handing_in_and_opening_the_files(as_, people, essay):  # noqa: F811
+    sent = send(as_, essay, ("page 1.jpeg", PHOTO), ("../my essay.docx", word()))
+    assert sent.status_code == 200, sent.text
+    assert [(f["name"], f["kind"]) for f in mine(sent)["files"]] == [
+        ("page 1.jpg", "jpg"), ("my essay.docx", "docx")]
+    assert mine(sent)["handed_in_at"] and not mine(sent)["published"]
+    register = as_("Teacher", "GET", f"/teaching/assignments/{essay}/hand-ins").json()["students"]
+    student = next(s for s in register if s["name"] == "Student")
+    assert student["handed_in"] and student["handed_in_at"] and len(student["files"]) == 2
+    assert all(s["files"] == [] for s in register if s["name"] != "Student")
+    url = f"/hand-in-files/{student['files'][0]['id']}"
+    for who in ("Student", "Teacher"):
+        opened = as_(who, "GET", url)
+        assert (opened.status_code, opened.content) == (200, PHOTO)
+        assert opened.headers["content-type"] == "image/jpeg"
+        assert opened.headers["x-content-type-options"] == "nosniff"
+    for who in ("Second", "Colleague", "Admin", "Outsider"):
+        assert as_(who, "GET", url).status_code == 404, who
+    assert as_("Teacher", "GET", "/hand-in-files/nonsense").status_code == 404
+
+
+def test_sending_again_replaces_until_it_is_marked(as_, people, essay):  # noqa: F811
+    send(as_, essay, ("a.jpg", PHOTO), ("b.jpg", PHOTO))
+    again = send(as_, essay, ("c.pdf", b"%PDF-1.7 text"))
+    assert [f["name"] for f in mine(again)["files"]] == ["c.pdf"] and len(stored()) == 1
+    # A record cannot say that work with files was not handed in
+    for state in (False, None):
+        assert hand_in(as_, essay, people["Student"], state).status_code == 409
+    assert hand_in(as_, essay, people["Student"], True, marks=8).status_code == 200
+    late = send(as_, essay, ("d.jpg", PHOTO))
+    assert late.status_code == 409 and "already marked" in late.json()["detail"] and len(stored()) == 1
+
+
+def test_nothing_after_the_deadline_or_from_outside(as_, essay):  # noqa: F811
+    assert send(as_, essay, ("a.jpg", PHOTO), who="Outsider").status_code == 404
+    assert send(as_, essay, ("a.jpg", PHOTO), who="Teacher").status_code == 403
+    root("UPDATE app.assignments SET due_at = now() - interval '1 minute' WHERE id = %s", (essay,))
+    closed = send(as_, essay, ("a.jpg", PHOTO))
+    assert closed.status_code == 409 and "deadline" in closed.json()["detail"]
+    assert stored() == [] and root("SELECT 1 FROM app.assignment_submissions") == []
+
+
+@pytest.mark.parametrize("files, message", [
+    ([("a.jpg", b"<script>")], "not a photo"), ([("a.docx", b"PK not a zip")], "not a photo"),
+    ([("a.jpg", b"")], "not a photo"), ([("a.jpg", PHOTO)] * 11, "1 to 10"),
+    ([("a.jpg", PHOTO + bytes(10 * 1024 * 1024))], "larger than 10 MB"),
+    ([("a.jpg", PHOTO + bytes(9 * 1024 * 1024))] * 3, "25 MB")])
+def test_wrong_files_are_refused(as_, essay, files, message):  # noqa: F811
+    refused = send(as_, essay, *files)
+    assert refused.status_code == 409 and message in refused.json()["detail"]
+    assert stored() == []
+
+
+def test_a_file_that_cannot_be_stored(as_, essay, monkeypatch):  # noqa: F811
+    def broken(path, data):
+        raise storage.StorageError("full")
+    monkeypatch.setattr(storage, "save", broken)
+    assert send(as_, essay, ("a.jpg", PHOTO)).status_code == 409
+    assert root("SELECT 1 FROM app.assignment_submissions") == []
+
+
+def test_notifications_open_the_assignment(as_, essay):  # noqa: F811
+    links = {n["link"] for n in as_("Student", "GET", "/notifications").json()["items"]}
+    assert f"/my-assignments?id={essay}" in links

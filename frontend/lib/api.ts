@@ -43,7 +43,10 @@ export async function api<T>(user: User, path: string, options: RequestInit = {}
     throw new ApiError(0, NO_ANSWER);
   }
   if (response.ok) {
-    return response.status === 204 ? (undefined as T) : await response.json();
+    if (response.status === 204) return undefined as T;
+    // Everything is JSON, except the files of a hand-in
+    const isJson = response.headers.get("Content-Type")?.startsWith("application/json");
+    return isJson ? await response.json() : ((await response.blob()) as T);
   }
   const detail = await response.json().then(
     (body) => body?.detail,
@@ -84,6 +87,7 @@ export type Subject = {
   next_session: string | null;
   course_id?: number | null; // see questions_asked
   course?: string | null; // the code of the course it is shared with
+  enrolled?: boolean; // given by the college. See questions_asked
 };
 
 export type SubjectDetail = Subject & {
@@ -134,6 +138,7 @@ export type UnfinishedQuiz = {
 };
 
 export type QuizResult = {
+  kind?: "practice" | "class"; // see questions_asked
   id?: string | null; // empty when the questions were not kept. See questions_asked
   topic: string;
   subject_id: number | null;
@@ -250,6 +255,24 @@ export type CoursePeopleAdded = {
   problems: { email: string; message: string }[];
 };
 
+/** What the website calls a course. Its subjects are the courses above. */
+export type Programme = { id: number; name: string; open: boolean; subjects: number; students: number };
+
+export type ProgrammeDetail = Programme & { subject_list: Course[]; people: CourseMember[] };
+
+export type ProgrammeStudentsAdded = {
+  programme: ProgrammeDetail;
+  problems: { email: string; message: string }[];
+};
+
+export type OfferedProgramme = {
+  id: number;
+  name: string;
+  open: boolean;
+  registered: boolean;
+  subjects: (CourseName & { enrolled: boolean })[];
+};
+
 /** Averages in percent. Null when too few students have results. */
 export type GroupTotals = {
   exams: number | null;
@@ -354,7 +377,11 @@ type InRegister = { id: number; name: string; roll_number: string | null; publis
 export type StudentMark = InRegister & { marks: number | null; absent: boolean };
 export type ExamRegister = Exam & { students: StudentMark[] };
 
+export type HandInFile = { id: string; name: string; kind: "jpg" | "png" | "pdf" | "docx"; size: number };
+
 export type StudentHandIn = InRegister & {
+  handed_in_at?: string | null; // see questions_asked
+  files?: HandInFile[]; // see questions_asked
   handed_in: boolean | null;
   marks: number | null;
   feedback: string;
@@ -375,15 +402,19 @@ export type AttendanceDay = {
   }[];
 };
 
+export type MyAssignment = Assignment & {
+  past: boolean;
+  handed_in: boolean | null; // what faculty published
+  handed_in_at?: string | null; // when the student sent files. See questions_asked
+  files?: HandInFile[]; // see questions_asked
+  marks: number | null;
+  feedback: string;
+  published: boolean;
+};
+
 export type MyCourse = CourseName & {
   exams: (Exam & { marks: number | null; absent: boolean; published: boolean })[];
-  assignments: (Assignment & {
-    past: boolean;
-    handed_in: boolean | null;
-    marks: number | null;
-    feedback: string;
-    published: boolean;
-  })[];
+  assignments: MyAssignment[];
   quizzes?: MyClassQuiz[]; // see questions_asked
   attendance?: { attended: number; held: number }; // see questions_asked
 };

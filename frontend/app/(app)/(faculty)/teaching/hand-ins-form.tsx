@@ -1,8 +1,10 @@
 "use client";
 
 import admin from "@/components/admin.module.css";
+import HandInFiles from "@/components/hand-in-files";
 import ui from "@/components/ui.module.css";
 import type { StudentHandIn, TaughtAssignment } from "@/lib/api";
+import { dayAndTime } from "@/lib/dates";
 import { useRegister } from "@/lib/use-register";
 import { RegisterForm } from "./register";
 import styles from "./teaching.module.css";
@@ -57,7 +59,7 @@ export default function HandInsForm({ assignment, onSaved }: Props) {
                 <span className={styles.boxes}>
                   <select
                     value={edit.handed_in}
-                    disabled={register.busy}
+                    disabled={register.busy || !!student.files?.length}
                     aria-label={`Hand-in of ${student.name}`}
                     onChange={(event) => {
                       const handed_in = event.target.value as Edit["handed_in"];
@@ -91,6 +93,14 @@ export default function HandInsForm({ assignment, onSaved }: Props) {
                   )}
                 </span>
               </div>
+              {student.files && student.files.length > 0 && (
+                <>
+                  {student.handed_in_at && (
+                    <p className={ui.small}>Handed in on {dayAndTime(student.handed_in_at)}</p>
+                  )}
+                  <HandInFiles files={student.files} label={`Files of ${student.name}`} />
+                </>
+              )}
               {edit.handed_in !== "" && (
                 <label className={`${ui.field} ${styles.feedback}`}>
                   Feedback (optional)

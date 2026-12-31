@@ -38,7 +38,7 @@ def test_people_join_by_email(as_, course):  # noqa: F811
     assert (done["course"]["students"], done["course"]["faculty"]) == (1, 1)
     # Someone from another institution looks the same as nobody
     assert {p["email"]: p["message"] for p in done["problems"]} == {
-        "admin@test.invalid": "Administrators do not join courses.",
+        "admin@test.invalid": "Administrators do not join subjects.",
         "nobody@test.invalid": "There is no account with this address.",
         "outsider@test.invalid": "There is no account with this address."}
     assert join(as_, course, "student").json()["course"]["students"] == 1       # twice is fine

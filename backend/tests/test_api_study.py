@@ -309,8 +309,8 @@ def test_an_unreachable_database_is_reported(api, monkeypatch):
     assert "not available" in ok(api.get("/notes"), 503)["detail"]
 
 
-def test_saved_notes_remember_their_subject(api):
-    subject = ok(api.post("/subjects", json={"name": "Graphs"}), 201)["id"]
+def test_saved_notes_remember_their_subject(api, sid):
+    subject = db.add_subject(sid, "Graphs")
     note = {"title": "Nodes", "content": "Text"}
     assert ok(api.post("/notes", json=note), 201)["subject_id"] is None
     saved = ok(api.post("/notes", json={**note, "subject_id": subject}), 201)

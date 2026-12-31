@@ -91,7 +91,7 @@ def test_only_own_subjects_and_own_courses(as_, people, course, subject):  # noq
     other = as_("Admin", "POST", "/admin/courses",
                 json={"code": "X", "name": "Not mine", "term": ""}).json()["id"]
     refused = share(as_, subject, other)
-    assert refused.status_code == 409 and "not in this course" in refused.json()["detail"]
+    assert refused.status_code == 409 and "do not take this subject" in refused.json()["detail"]
     assert share(as_, subject, course, "Outsider").status_code == 404
     share(as_, subject, course)
     url = f"/teaching/courses/{course}/practice"

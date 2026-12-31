@@ -89,9 +89,13 @@ def save(folder=FOLDER):
             about["counters"] = {r["sequencename"]: r["last_value"] for r in conn.execute(
                 "SELECT sequencename, last_value FROM pg_sequences WHERE schemaname = 'app' "
                 "AND last_value IS NOT NULL")}
-            for row in conn.execute("SELECT storage_path FROM app.documents "
-                                    "WHERE storage_path IS NOT NULL ORDER BY 1").fetchall():
-                path = row["storage_path"]
+            # Looks at the tables that are there: a backup is made before the database is updated
+            paths = [row["storage_path"] for table, columns in tables.items()
+                     if "storage_path" in columns
+                     for row in conn.execute(sql.SQL(
+                         "SELECT storage_path FROM app.{} WHERE storage_path IS NOT NULL").format(
+                             sql.Identifier(table)))]
+            for path in sorted(paths):
                 data = storage.read(path)
                 out.writestr(f"files/{path}", data)
                 about["files"][path] = _sum(data)

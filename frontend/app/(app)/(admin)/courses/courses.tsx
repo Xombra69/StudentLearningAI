@@ -2,87 +2,102 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import admin from "@/components/admin.module.css";
-import Back from "@/components/back";
 import { Row, Rows } from "@/components/row";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
-import type { Course, CourseDetail } from "@/lib/api";
+import type { Course, Programme, ProgrammeDetail } from "@/lib/api";
+import { plural } from "@/lib/dates";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 import CoursePage, { aboutCourse } from "./course-card";
-import CourseForm from "./course-form";
+import ProgrammeForm from "./programme-form";
+import ProgrammePage from "./programme-page";
 
-export default function Courses() {
+// What the page calls a course is a "programme" in the code and the database, and its subjects
+// are the "courses" that faculty teach
+
+function Overview() {
   const { request } = useSession();
-  const { data, error, reload, update } = useLoad<Course[]>("/admin/courses");
   const router = useRouter();
-  const query = useSearchParams();
-  const id = Number(query.get("id"));
-
-  if (id) {
-    const course = data?.find((c) => c.id === id);
-    if (course) {
-      return (
-        <CoursePage
-          key={id}
-          course={course}
-          examId={Number(query.get("exam"))}
-          onChange={(changed) => update((old) => old.map((c) => (c.id === changed.id ? changed : c)))}
-          onDeleted={() => {
-            router.replace("/courses");
-            update((old) => old.filter((c) => c.id !== id));
-          }}
-        />
-      );
-    }
-    return (
-      <>
-        <Back href="/courses">All courses</Back>
-        {error && !data ? (
-          <Problem text={error} onRetry={reload} />
-        ) : (
-          <p role="status">{data ? "This course is no longer here." : "Loading the course…"}</p>
-        )}
-      </>
-    );
-  }
+  const programmes = useLoad<Programme[]>("/admin/programmes");
+  const courses = useLoad<Course[]>("/admin/courses");
+  const error = programmes.error || courses.error;
 
   return (
     <>
       <h1 className={ui.title}>Courses</h1>
       <p className={ui.lead}>
-        Click a course to set up its people and its exams. Faculty of the course enter the marks.
+        Design a course with its subjects. Students then register for it themselves, or you add them.
       </p>
-
       <section className={ui.card} aria-label="Add a course">
         <h2>Add a course</h2>
         <div className={admin.space}>
-          <CourseForm
+          <ProgrammeForm
             button="Add course"
             done="Added."
             onSave={async (values) => {
-              const made = await request<CourseDetail>("/admin/courses", "POST", values);
-              update((old) => [made, ...old]);
+              const made = await request<ProgrammeDetail>("/admin/programmes", "POST", values);
+              router.push(`/courses?id=${made.id}`); // its subjects come next
             }}
           />
         </div>
       </section>
-
-      {data === null ? (
-        error ? (
-          <Problem text={error} onRetry={reload} />
-        ) : (
-          <p role="status">Loading the courses…</p>
-        )
-      ) : data.length === 0 ? (
-        <p className={ui.card}>There are no courses yet. Add the first one above.</p>
+      {programmes.data && courses.data ? (
+        <>
+          <section className={ui.card} aria-label="All courses">
+            <h2>All courses</h2>
+            {programmes.data.length === 0 && <p className={ui.small}>There are no courses yet. Add the first one above.</p>}
+            <Rows label="Courses">
+              {programmes.data.map((programme) => (
+                <Row
+                  key={programme.id}
+                  href={`/courses?id=${programme.id}`}
+                  name={programme.name}
+                  about={`${plural(programme.subjects, "subject")} · ${plural(programme.students, "student")}`}
+                >
+                  <span className={programme.open ? `${ui.badge} ${ui.good}` : ui.badge}>
+                    {programme.open ? "Registration open" : "Registration closed"}
+                  </span>
+                </Row>
+              ))}
+            </Rows>
+          </section>
+          {courses.data.length > 0 && (
+            <section className={ui.card} aria-label="All subjects">
+              <h2>All subjects</h2>
+              <p className={ui.small}>Click a subject to set up its faculty and exams.</p>
+              <Rows label="Subjects">
+                {courses.data.map((course) => (
+                  <Row key={course.id} href={`/courses?subject=${course.id}`} name={course.name} about={aboutCourse(course)} />
+                ))}
+              </Rows>
+            </section>
+          )}
+        </>
+      ) : error ? (
+        <Problem
+          text={error}
+          onRetry={() => {
+            programmes.reload();
+            courses.reload();
+          }}
+        />
       ) : (
-        <Rows label="Courses">
-          {data.map((course) => (
-            <Row key={course.id} href={`/courses?id=${course.id}`} name={course.name} about={aboutCourse(course)} />
-          ))}
-        </Rows>
+        <p role="status">Loading the courses…</p>
       )}
     </>
   );
+}
+
+export default function Courses() {
+  const query = useSearchParams();
+  const programmeId = Number(query.get("id"));
+  const courseId = Number(query.get("subject"));
+  if (courseId) {
+    return (
+      <CoursePage key={courseId} id={courseId} programmeId={programmeId} examId={Number(query.get("exam"))} />
+    );
+  }
+  if (programmeId) return <ProgrammePage key={programmeId} id={programmeId} />;
+  return <Overview />;
 }

@@ -1,4 +1,4 @@
-"""Courses, who teaches and studies them, and their exams. For administrators.
+"""Courses, which the website calls subjects: who and studies them, and their exams. For administrators.
 
 The database makes sure that an administrator only reaches their own institution."""
 from psycopg.errors import CheckViolation, ForeignKeyViolation, UniqueViolation
@@ -13,8 +13,8 @@ COURSE = ("SELECT c.id, c.code, c.name, c.term, "
           "(SELECT count(*) FROM app.course_faculty f WHERE f.course_id = c.id) AS faculty "
           "FROM app.courses c")
 EXAM = "SELECT id, name, type, exam_date, max_marks FROM app.exams"
-SAME_COURSE = "There is already a course with this code and term."
-SAME_EXAM = "This course already has an exam with this name."
+SAME_COURSE = "There is already a subject with this code and term."
+SAME_EXAM = "This subject already has an exam with this name."
 
 
 def every(admin_id):
@@ -25,7 +25,7 @@ def every(admin_id):
 def _find(conn, course_id):
     course = conn.execute(f"{COURSE} WHERE c.id = %s", (course_id,)).fetchone()
     if course is None:
-        raise NotFound("Course")
+        raise NotFound("Subject")
     return course
 
 
@@ -75,7 +75,7 @@ def delete(admin_id, course_id):
             _find(conn, course_id)
             conn.execute("DELETE FROM app.courses WHERE id = %s", (course_id,))
     except ForeignKeyViolation:
-        raise RuleError("This course is in use. Remove its people, exams and announcements first.") from None
+        raise RuleError("This subject is in use. Remove its people, exams and announcements first.") from None
 
 
 # ---- People of a course ----
@@ -91,7 +91,7 @@ def add_people(admin_id, course_id, emails):
             if person is None:
                 problems.append({"email": email, "message": "There is no account with this address."})
             elif person["role"] not in MEMBERS:
-                problems.append({"email": email, "message": "Administrators do not join courses."})
+                problems.append({"email": email, "message": "Administrators do not join subjects."})
             else:
                 table, column = MEMBERS[person["role"]]
                 conn.execute(f"INSERT INTO app.{table} (institution_id, course_id, {column}) "
@@ -109,7 +109,7 @@ def remove_person(admin_id, course_id, person_id):
                              (course_id, person_id))
             return _details(conn, course_id)
     except ForeignKeyViolation:
-        raise RuleError("This student has marks, work or attendance in this course, so they stay in it.") from None
+        raise RuleError("This student has marks, work or attendance in this subject, so they stay in it.") from None
 
 
 # ---- Exams ----

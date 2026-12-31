@@ -49,7 +49,7 @@ export default function Teaching() {
   return (
     <Courses
       title={`Hello, ${account.name}`}
-      lead="These are the courses you teach. Students see a result only after you publish it."
+      lead="These are the subjects you teach. Students see a result only after you publish it."
     >
       {(course) => (
         <Rows>

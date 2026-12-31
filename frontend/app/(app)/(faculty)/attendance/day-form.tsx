@@ -33,7 +33,7 @@ export default function DayForm({ courseId, day, onDays }: Props) {
     return error ? <Problem text={error} onRetry={reload} /> : <p role="status">Loading the students…</p>;
   }
   if (data.students.length === 0) {
-    return <p>This course has no students yet. An administrator adds them.</p>;
+    return <p>This subject has no students yet. An administrator adds them.</p>;
   }
 
   // Someone who joined after a saved day has nothing recorded for it, and must not become present

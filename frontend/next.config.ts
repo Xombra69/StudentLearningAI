@@ -10,7 +10,7 @@ const policy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
   `connect-src 'self' ${API_URL} ${google.map((name) => `https://${name}.googleapis.com`).join(" ")}${dev ? " ws:" : ""}`,
   "object-src 'none'",
   "base-uri 'none'",

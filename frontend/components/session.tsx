@@ -24,16 +24,18 @@ const STUDENT_PAGES: Page[] = [
   { href: "/notes", icon: "notes", name: "Notes" },
   { href: "/chat", icon: "chat", name: "Chat" },
   { href: "/quiz", icon: "quiz", name: "Quiz" },
+  { href: "/my-assignments", icon: "assignments", name: "Assignments" },
   { href: "/progress", icon: "progress", name: "Progress" },
   { href: "/marks", icon: "marks", name: "Marks" },
+  { href: "/registration", icon: "study", name: "Course registration" },
   ANNOUNCEMENTS,
 ];
 
 const FACULTY_PAGES: Page[] = [
-  { href: "/teaching", icon: "study", name: "My courses" },
+  { href: "/teaching", icon: "study", name: "My subjects" },
   { href: "/attendance", icon: "today", name: "Attendance" },
   { href: "/exams", icon: "marks", name: "Exams" },
-  { href: "/assignments", icon: "notes", name: "Assignments" },
+  { href: "/assignments", icon: "assignments", name: "Assignments" },
   { href: "/class-quizzes", icon: "quiz", name: "Class quizzes" },
   { href: "/support", icon: "people", name: "Student support" },
   { href: "/practice", icon: "progress", name: "Shared practice" },

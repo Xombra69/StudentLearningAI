@@ -35,7 +35,7 @@ export function RegisterForm({ register, recorded, what, children }: FormProps) 
   useUnsaved(changed > 0);
   if (!loaded) return <p role="status">{error || "Loading the students…"}</p>;
   if (register.students.length === 0) {
-    return <p>This course has no students yet. An administrator adds them.</p>;
+    return <p>This subject has no students yet. An administrator adds them.</p>;
   }
   const hidden = recorded - published;
   return (

@@ -19,11 +19,11 @@ def newest(person_id):
 def post(person, title, body, course_id=None):
     """course_id None means the whole college."""
     if course_id is None and person["role"] != "admin":
-        raise RuleError("Choose one of your courses.")
+        raise RuleError("Choose one of your subjects.")
     with db.get_connection(person["id"]) as conn:
         if course_id is not None and not conn.execute(
                 "SELECT 1 FROM app.courses WHERE id = %s", (course_id,)).fetchone():
-            raise NotFound("Course")
+            raise NotFound("Subject")
         conn.execute("INSERT INTO app.announcements (institution_id, course_id, author_id, title, "
                      "body) VALUES (app.my_institution(), %s, %s, %s, %s)",
                      (course_id, person["id"], title, body))

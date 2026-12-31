@@ -67,6 +67,8 @@ def w(admin_conn):
                                            (w.b, w.cb, w.b_teacher, w.b_student)]:
         add("course_faculty", institution_id=inst, course_id=course, faculty_id=teacher)
         add("enrolments", institution_id=inst, course_id=course, student_id=student)
+    # Being enrolled gave everybody a subject. Student 1 gets their one of every kind below
+    q("DELETE FROM study_subjects")
 
     # One private record of every kind for student 1
     own = {"institution_id": w.a, "student_id": w.s1}

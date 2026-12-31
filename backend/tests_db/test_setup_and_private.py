@@ -13,7 +13,7 @@ def test_every_table_has_row_security_and_a_rule(root):
                           (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid) AS rules
                    FROM pg_class c WHERE c.relnamespace = 'app'::regnamespace
                    AND c.relkind = 'r' AND c.relname <> 'alembic_version'""").fetchall()
-    assert len(rows) == 32
+    assert len(rows) == 36
     assert [r["relname"] for r in rows if not r["relrowsecurity"] or not r["rules"]] == []
 
 

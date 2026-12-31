@@ -73,7 +73,7 @@ export default function Overview() {
     <>
       <h1 className={ui.title}>Overview</h1>
       <p className={ui.lead}>
-        Average results by department and course, with everything faculty have recorded so far.
+        Average results by department and subject, with everything faculty have recorded so far.
       </p>
       {data === null ? (
         error ? (
@@ -87,37 +87,37 @@ export default function Overview() {
             items={[
               { name: "Students", value: data.students },
               { name: "Faculty", value: data.faculty },
-              { name: "Courses", value: data.courses.length },
+              { name: "Subjects", value: data.courses.length },
               { name: "Exam average", value: percent(data.totals.exams) },
               { name: "Need support", value: data.totals.support ?? NONE },
             ]}
           />
           {data.courses.length === 0 ? (
-            <p className={ui.card}>There are no courses yet. Add them on the Courses page.</p>
+            <p className={ui.card}>There are no subjects yet. Add them on the Courses page.</p>
           ) : (
             <>
               <section className={ui.card} aria-label="How to read this">
                 <p className={ui.small}>
                   {NONE} means that fewer than {data.smallest_group} students have results. Such
-                  courses are also left out of the department and institution numbers, so that
+                  subjects are also left out of the department and institution numbers, so that
                   no total shows one person&apos;s result. “Need support” counts students on the
                   support list that faculty see.
                 </p>
               </section>
               <section className={ui.card} aria-label="Departments">
                 <h2>Departments</h2>
-                <p className={ui.small}>A course belongs to the departments of its faculty.</p>
+                <p className={ui.small}>A subject belongs to the departments of its faculty.</p>
                 <Totals
                   label="Totals by department"
-                  columns={["Department", "Courses"]}
+                  columns={["Department", "Subjects"]}
                   rows={data.departments.map((d) => ({ ...d, key: d.name, cells: [d.courses, d.students] }))}
                 />
               </section>
-              <section className={ui.card} aria-label="Courses">
-                <h2>Courses</h2>
+              <section className={ui.card} aria-label="Subjects">
+                <h2>Subjects</h2>
                 <Totals
-                  label="Totals by course"
-                  columns={["Course"]}
+                  label="Totals by subject"
+                  columns={["Subject"]}
                   rows={data.courses.map((c) => ({
                     ...c,
                     key: c.id,

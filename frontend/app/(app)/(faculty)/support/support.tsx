@@ -7,7 +7,7 @@ export default function Support() {
   return (
     <Courses
       title="Student support"
-      lead="A student is listed if their average in a course is below 40%, they were absent from two or more exams, or they did not hand in two or more assignments. Only what you recorded counts, published or not. These are fixed rules, not AI. Students do not see this list, and it changes nothing for them: use it to offer help."
+      lead="A student is listed if their average in a subject is below 40%, they were absent from two or more exams, or they did not hand in two or more assignments. Only what you recorded counts, published or not. These are fixed rules, not AI. Students do not see this list, and it changes nothing for them: use it to offer help."
     >
       {(course) =>
         course.support.length === 0 ? (

@@ -44,10 +44,6 @@ class ProfileUpdate(Request):
     notice_seen: Literal[True] | None = None
 
 
-class SubjectCreate(Request):
-    name: Name
-
-
 class SubjectUpdate(Request):
     """Leave a field out to keep it. Send exam_date as null to clear it. course_id shares the
     practice results with the faculty of that course, and null stops sharing."""
@@ -168,6 +164,16 @@ class CourseInput(Request):
     code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
     name: Name
     term: Annotated[str, StringConstraints(strip_whitespace=True, max_length=50)] = ""
+
+
+class ProgrammeInput(Request):
+    """What the website calls a course. Its subjects are the courses below it."""
+    name: Name
+    open: bool = Field(True, description="Whether students can register")
+
+
+class Register(Request):
+    subjects: list[RecordId] = Field(min_length=1, max_length=50)
 
 
 class CoursePeople(Request):
@@ -337,6 +343,40 @@ class CoursePeopleAdded(BaseModel):
     problems: list[EmailProblem]
 
 
+class Programme(BaseModel):
+    id: int
+    name: str
+    open: bool
+    subjects: int
+    students: int
+
+
+class ProgrammeDetail(Programme):
+    subject_list: list[CourseRecord]
+    people: list[CourseMember]
+
+
+class ProgrammeStudentsAdded(BaseModel):
+    programme: ProgrammeDetail
+    problems: list[EmailProblem]
+
+
+class OfferedSubject(BaseModel):
+    id: int
+    code: str
+    name: str
+    term: str
+    enrolled: bool
+
+
+class OfferedProgramme(BaseModel):
+    id: int
+    name: str
+    open: bool
+    registered: bool
+    subjects: list[OfferedSubject]
+
+
 class GroupTotals(BaseModel):
     """Averages in percent. Null means that fewer than 5 students have results."""
     exams: float | None
@@ -498,6 +538,7 @@ class UnfinishedQuiz(BaseModel):
 
 class QuizResult(BaseModel):
     id: str | None = Field(description="Empty when the questions were not kept")
+    kind: Literal["practice", "class"]
     topic: str
     subject_id: int | None
     score: int
@@ -540,6 +581,7 @@ class Subject(BaseModel):
     name: str
     course_id: int | None
     course: str | None      # the code of the course it is shared with
+    enrolled: bool = Field(description="Given by the college, so it cannot be renamed or deleted")
     exam_date: date | None
     exam: Exam
     topics_total: int
@@ -758,11 +800,20 @@ class ExamRegister(ExamRecord):
     students: list[StudentMark]
 
 
+class HandInFile(BaseModel):
+    id: str
+    name: str
+    kind: Literal["jpg", "png", "pdf", "docx"]
+    size: int
+
+
 class StudentHandIn(BaseModel):
     id: int
     name: str
     roll_number: str | None
     handed_in: bool | None
+    handed_in_at: datetime | None
+    files: list[HandInFile]
     marks: float | None
     feedback: str
     published: bool
@@ -801,7 +852,9 @@ class MyExam(ExamRecord):
 
 class MyAssignment(AssignmentRecord):
     past: bool
-    handed_in: bool | None
+    handed_in: bool | None = Field(description="What faculty published")
+    handed_in_at: datetime | None = Field(description="When the student sent these files")
+    files: list[HandInFile]
     marks: float | None
     feedback: str
     published: bool

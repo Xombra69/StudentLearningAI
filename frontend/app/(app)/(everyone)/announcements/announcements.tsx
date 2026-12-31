@@ -12,9 +12,9 @@ import styles from "./announcements.module.css";
 import NewAnnouncement from "./new-announcement";
 
 const LEAD = {
-  student: "News from your college and your courses.",
-  faculty: "News from the college, and what you tell your courses.",
-  admin: "Tell the whole college or one course something.",
+  student: "News from your college and your subjects.",
+  faculty: "News from the college, and what you tell your subjects.",
+  admin: "Tell the whole college or one subject something.",
 };
 
 function Item({ item, onRemoved }: { item: Announcement; onRemoved: () => void }) {

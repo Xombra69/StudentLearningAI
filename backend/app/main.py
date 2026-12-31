@@ -14,7 +14,7 @@ from psycopg.errors import UniqueViolation
 
 from app import config
 from app.api import (account, announcements, class_quizzes, courses, institution, jobs, library,
-                     notifications, planner, profile, progress, study, subjects, teaching)
+                     notifications, planner, profile, programmes, progress, study, subjects, teaching)
 from app.core.errors import NotFound, RuleError
 from app.core.identity import check_safe_to_start
 from app.core.limits import BodyLimit, SafeAnswers
@@ -94,6 +94,6 @@ def health():
     return {"status": "ok", "database": "ok"}
 
 
-for part in (account, courses, institution, profile, subjects, library, planner, study, progress,
-             jobs, teaching, class_quizzes, notifications, announcements):
+for part in (account, courses, programmes, institution, profile, subjects, library, planner,
+             study, progress, jobs, teaching, class_quizzes, notifications, announcements):
     app.include_router(part.router)

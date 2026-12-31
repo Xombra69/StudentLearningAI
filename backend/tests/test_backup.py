@@ -68,3 +68,22 @@ def test_a_damaged_or_foreign_backup_is_refused(saved, tmp_path):
     with pytest.raises(backup.BackupError, match="alembic upgrade 0001"):
         backup.restore(other)
     assert not any(everything().values())
+
+
+def test_a_database_that_is_not_updated_yet_can_be_saved(saved, tmp_path, monkeypatch):
+    """The backup before an update is made by the new code, while the new tables are missing."""
+    real = backup._tables
+    monkeypatch.setattr(backup, "_tables", lambda conn: {
+        name: columns for name, columns in real(conn).items() if name != "submission_files"})
+    _, about = backup.save(tmp_path / "older")
+    assert "submission_files" not in about["tables"] and about["files"] == saved[1]["files"]
+
+
+def test_handed_in_files_are_saved(as_, people, exam, course, tmp_path):  # noqa: F811
+    essay = as_("Teacher", "POST", f"/teaching/courses/{course}/assignments", json={
+        "title": "Essay", "due_at": "2099-01-10T18:00"}).json()["assignments"][0]["id"]
+    sent = as_("Student", "POST", f"/assignments/{essay}/files",
+               files=[("files", ("a.pdf", b"%PDF-1.7 text"))])
+    assert sent.status_code == 200, sent.text
+    _, about = backup.save(tmp_path / "backups")
+    assert len(about["files"]) == 1

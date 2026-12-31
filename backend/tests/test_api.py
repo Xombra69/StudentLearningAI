@@ -50,14 +50,14 @@ def test_profile(api, sid):
     assert ok(api.get("/me")) == changed
 
 
-def test_subjects(api):
+def test_subjects(api, sid):
     assert ok(api.get("/subjects")) == []
-    graphs = ok(api.post("/subjects", json={"name": "  Graphs "}), 201)
+    db.add_subject(sid, "Graphs")
+    graphs, = ok(api.get("/subjects"))
+    graphs = ok(api.get(f"/subjects/{graphs['id']}"))
     assert (graphs["name"], graphs["exam"]["state"], graphs["topics"]) == ("Graphs", "none", [])
     url = f"/subjects/{graphs['id']}"
-    assert ok(api.post("/subjects", json={"name": "graphs"}), 409) == {
-        "detail": "You already have a subject called graphs."}
-    ok(api.post("/subjects", json={"name": "   "}), 422)
+    ok(api.patch(url, json={"name": "   "}), 422)
 
     dated = ok(api.patch(url, json={"exam_date": day(10)}))
     assert dated["exam"] == {"state": "ahead", "days": 10, "urgency": "medium"}

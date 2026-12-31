@@ -28,7 +28,7 @@ function CourseCard({ name, children }: { name: CourseName; children: Inside }) 
       ) : error ? (
         <Problem text={error} onRetry={reload} />
       ) : (
-        <p role="status">Loading the course…</p>
+        <p role="status">Loading the subject…</p>
       )}
     </section>
   );
@@ -64,11 +64,11 @@ export default function Courses({ title, lead, children }: { title: string; lead
         error ? (
           <Problem text={error} onRetry={reload} />
         ) : (
-          <p role="status">Loading your courses…</p>
+          <p role="status">Loading your subjects…</p>
         )
       ) : data.length === 0 ? (
         <p className={ui.card}>
-          You are not in any course yet. An administrator can add you to your courses.
+          You have no subjects yet. An administrator can add you to the subjects you teach.
         </p>
       ) : (
         data.map((course) => (

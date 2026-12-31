@@ -28,14 +28,14 @@ function tasksOf(courses: MyCourse[]): Task[] {
         href: `/class-quiz?id=${quiz.id}`,
       })),
     ...course.assignments
-      .filter((assignment) => !assignment.past && !assignment.handed_in)
+      .filter((assignment) => !assignment.past && !assignment.handed_in && !assignment.handed_in_at)
       .map((assignment) => ({
         key: `assignment${assignment.id}`,
         kind: "Assignment" as const,
         title: assignment.title,
         course: course.name,
         due: assignment.due_at,
-        href: `/marks#assignment-${assignment.id}`,
+        href: `/my-assignments?id=${assignment.id}`,
       })),
   ]);
   return tasks.sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
@@ -133,7 +133,7 @@ function Available({ tasks }: { tasks: Task[] }) {
         </Link>
       )}
       {assignments.length > 0 && (
-        <Link href={assignments[0].href} className={`${styles.tile} ${styles.assignment}`}>
+        <Link href={assignments.length === 1 ? assignments[0].href : "/my-assignments"} className={`${styles.tile} ${styles.assignment}`}>
           <strong>New assignment available</strong>
           <span>{assignments.length === 1 ? assignments[0].title : `${assignments.length} assignments to hand in`}</span>
         </Link>

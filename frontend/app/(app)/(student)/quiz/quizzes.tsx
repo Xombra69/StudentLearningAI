@@ -77,19 +77,45 @@ function Unfinished({ quizzes, names }: { quizzes: UnfinishedQuiz[]; names: Name
   );
 }
 
-function History({ results, names }: { results: QuizResult[]; names: Names }) {
+type HistoryProps = { results: QuizResult[]; courses: MyCourse[]; names: Names };
+
+/** Every quiz that was taken: practice, and class quizzes from the moment they are handed in. */
+function History({ results, courses, names }: HistoryProps) {
   const [all, setAll] = useState(false);
+  const waiting = courses.flatMap((course) =>
+    (course.quizzes ?? [])
+      .filter((quiz) => quiz.handed_in_at && quiz.score === null)
+      .map((quiz) => ({ ...quiz, course: course.name })),
+  );
   return (
     <section className={ui.card} aria-label="Quiz history">
       <h2>Quiz history</h2>
-      {results.length === 0 && <p className={ui.small}>You haven&apos;t taken a quiz yet.</p>}
+      {results.length + waiting.length === 0 && <p className={ui.small}>You haven&apos;t taken a quiz yet.</p>}
       <Rows>
+        {waiting.map((quiz) => (
+          <Row
+            key={quiz.id}
+            href={`/class-quiz?id=${quiz.id}`}
+            name={quiz.topic}
+            about={`Class quiz · ${quiz.course} · ${dayAndTime(quiz.handed_in_at!)}`}
+          >
+            <span className={ui.badge}>Waiting for results</span>
+          </Row>
+        ))}
         {(all ? results : results.slice(0, SHOWN)).map((result, index) => (
           <Row
             key={results.length - index}
-            href={result.id ? `/quiz?id=${result.id}` : quizLink(result.topic, result.subject_id)}
+            href={
+              result.id
+                ? `${result.kind === "class" ? "/class-quiz" : "/quiz"}?id=${result.id}`
+                : quizLink(result.topic, result.subject_id)
+            }
             name={result.topic}
-            about={[result.subject_id !== null && names.get(result.subject_id), fromUtc(result.taken_at)]
+            about={[
+              result.kind === "class" && "Class quiz",
+              result.subject_id !== null && names.get(result.subject_id),
+              fromUtc(result.taken_at),
+            ]
               .filter(Boolean)
               .join(" · ")}
           >
@@ -143,7 +169,7 @@ function Overview({ topic, subjectId }: { topic: string; subjectId: number | nul
             subjectId={files.data.some((file) => file.subject_id === subjectId) ? subjectId : null}
           />
           <Unfinished quizzes={unfinished.data} names={names} />
-          <History results={history.data} names={names} />
+          <History results={history.data} courses={courses.data} names={names} />
         </>
       ) : error ? (
         <Problem text={error} onRetry={reload} />

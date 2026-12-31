@@ -104,7 +104,7 @@ export function ExamForm({ course, exam, onChange, onDeleted }: FormProps) {
   );
 }
 
-export default function Exams({ course, onChange }: Props) {
+export default function Exams({ course, programmeId, onChange }: Props & { programmeId: number }) {
   return (
     <section className={ui.card} aria-label={`Exams of ${course.code}`}>
       <h2>Exams</h2>
@@ -113,7 +113,7 @@ export default function Exams({ course, onChange }: Props) {
         {course.exams.map((exam) => (
           <Row
             key={exam.id}
-            href={`/courses?id=${course.id}&exam=${exam.id}`}
+            href={`/courses?${programmeId ? `id=${programmeId}&` : ""}subject=${course.id}&exam=${exam.id}`}
             name={exam.name}
             about={[exam.type, exam.exam_date && dateOf(exam.exam_date)].filter(Boolean).join(" · ")}
           >

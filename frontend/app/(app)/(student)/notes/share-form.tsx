@@ -10,7 +10,7 @@ import styles from "./notes-page.module.css";
 
 type Props = { subject: Subject; onChange: (subject: Subject) => void };
 
-/** The student decides whether the faculty of a course see the practice results of a subject. */
+/** The student decides whether the faculty of a class see the practice results of a subject. */
 export default function ShareForm({ subject, onChange }: Props) {
   const { request } = useSession();
   const courses = useLoad<MyCourse[]>("/my-courses");
@@ -41,16 +41,16 @@ export default function ShareForm({ subject, onChange }: Props) {
     return courses.error ? (
       <Problem text={courses.error} onRetry={courses.reload} />
     ) : (
-      <p role="status">Loading your courses…</p>
+      <p role="status">Loading your subjects…</p>
     );
   }
   if (courses.data.length === 0) {
-    return <p>You are not in any course yet. Your college adds you.</p>;
+    return <p>You have no class to share with yet. Register for a course first.</p>;
   }
   return (
     <form onSubmit={save} className={styles.form}>
       <p>
-        If you choose a course, its faculty see your practice quiz results in this subject by topic,
+        If you choose a class, its faculty see your practice quiz results in this subject by topic,
         including earlier ones, and how many quizzes you took in the last 7 days. This can help them
         help you.
       </p>

@@ -59,7 +59,7 @@ def details(faculty_id, quiz_id):
 
 def check_course(faculty_id, course_id):
     with db.get_connection(faculty_id) as conn:
-        _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+        _one(conn, "Subject", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
 
 
 def create(faculty_id, course_id, topic, questions=()):

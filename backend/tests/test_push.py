@@ -162,7 +162,7 @@ def test_what_is_due_tomorrow(as_, people, course, exam, phone):  # noqa: F811
         ("Student", "Exam tomorrow: DBMS", ""),
         ("Student", "Exam tomorrow: Mid 1", "CS101")]
     links = {r["title"]: r["link"] for r in root("SELECT title, link FROM app.notifications")}
-    subject = root("SELECT id FROM app.study_subjects")[0]["id"]
+    subject = root("SELECT id FROM app.study_subjects WHERE name = 'DBMS'")[0]["id"]
     assert links["Exam tomorrow: DBMS"] == f"/notes?subject={subject}"
     for quiet in ("T16:59+05:30", "T22:00+05:30"):
         assert remind(DAY + quiet) == []

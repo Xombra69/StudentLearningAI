@@ -15,7 +15,7 @@ type Props = {
   onDeleted: () => void;
 };
 
-/** The name and exam date of a subject, and deleting it. */
+/** The exam date of a subject. One that the student made can also be renamed and deleted. */
 export default function SubjectSettings({ subject, files, onChange, onDeleted }: Props) {
   const { request } = useSession();
   const [busy, setBusy] = useState(false);
@@ -38,7 +38,7 @@ export default function SubjectSettings({ subject, files, onChange, onDeleted }:
     run(async () => {
       onChange(
         await request<SubjectDetail>(`/subjects/${subject.id}`, "PATCH", {
-          name: String(data.get("name")).trim(),
+          ...(!subject.enrolled && { name: String(data.get("name")).trim() }),
           exam_date: data.get("exam") || null,
         }),
       );
@@ -49,10 +49,12 @@ export default function SubjectSettings({ subject, files, onChange, onDeleted }:
   return (
     <div className={styles.form}>
       <form onSubmit={save} className={styles.form}>
-        <label className={ui.field}>
-          Name
-          <input name="name" defaultValue={subject.name} required maxLength={100} autoComplete="off" />
-        </label>
+        {!subject.enrolled && (
+          <label className={ui.field}>
+            Name
+            <input name="name" defaultValue={subject.name} required maxLength={100} autoComplete="off" />
+          </label>
+        )}
         <label className={ui.field}>
           Exam date (optional)
           <input name="exam" type="date" defaultValue={subject.exam_date ?? ""} />
@@ -66,20 +68,22 @@ export default function SubjectSettings({ subject, files, onChange, onDeleted }:
       <p role={message.ok ? "status" : "alert"} className={message.ok ? ui.success : ui.problem}>
         {message.text}
       </p>
-      <Confirm
-        label="Delete this subject"
-        question={`Delete ${subject.name}${
-          files ? ` and its ${plural(files, "file")}` : ""
-        }? This can't be undone. Your saved notes and quiz history are kept.`}
-        yes="Delete"
-        busy={busy}
-        onYes={() =>
-          run(async () => {
-            await request(`/subjects/${subject.id}`, "DELETE");
-            onDeleted();
-          })
-        }
-      />
+      {!subject.enrolled && (
+        <Confirm
+          label="Delete this subject"
+          question={`Delete ${subject.name}${
+            files ? ` and its ${plural(files, "file")}` : ""
+          }? This can't be undone. Your saved notes and quiz history are kept.`}
+          yes="Delete"
+          busy={busy}
+          onYes={() =>
+            run(async () => {
+              await request(`/subjects/${subject.id}`, "DELETE");
+              onDeleted();
+            })
+          }
+        />
+      )}
     </div>
   );
 }
