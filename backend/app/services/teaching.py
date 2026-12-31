@@ -7,6 +7,7 @@ from psycopg.errors import CheckViolation, ForeignKeyViolation
 from app.agents import performance_agent
 from app.core.errors import NotFound, RuleError
 from app.database import db
+from app.utils import clock
 
 # The support list. Fixed rules, not AI, so that faculty can see exactly why someone is on it
 LOW_AVERAGE = 40        # percent
@@ -285,6 +286,64 @@ def publish_hand_ins(faculty_id, assignment_id, published):
         return _hand_ins(conn, assignment_id)
 
 
+# ---- Attendance ----
+
+def _attendance(conn, course_id, day):
+    _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+    days = [row["day"] for row in _rows(
+        conn, "SELECT DISTINCT day FROM app.attendance WHERE course_id = %s ORDER BY day DESC",
+        (course_id,))]
+    students = _rows(conn, """
+        SELECT u.id, u.name, p.roll_number, a.present, coalesce(t.attended, 0) AS attended,
+               coalesce(t.held, 0) AS held
+        FROM app.enrolments e JOIN app.users u ON u.id = e.student_id
+        LEFT JOIN app.student_profiles p ON p.user_id = u.id
+        LEFT JOIN app.attendance a ON a.course_id = e.course_id AND a.student_id = u.id
+            AND a.day = %(day)s
+        LEFT JOIN (SELECT student_id, count(*) AS held, count(*) FILTER (WHERE present) AS attended
+                   FROM app.attendance WHERE course_id = %(course)s GROUP BY student_id) t
+            ON t.student_id = u.id
+        WHERE e.course_id = %(course)s AND (u.active OR a.id IS NOT NULL)
+        ORDER BY p.roll_number NULLS LAST, lower(u.name), u.id""", {"day": day, "course": course_id})
+    return {"day": day, "saved": str(day) in map(str, days), "days": days, "students": students}
+
+
+def attendance(faculty_id, course_id, day):
+    with db.get_connection(faculty_id) as conn:
+        return _attendance(conn, course_id, day)
+
+
+def save_attendance(faculty_id, course_id, day, entries):
+    """present is yes, no, or empty to clear the record. Students see it at once."""
+    if day > clock.today():
+        raise RuleError("This day is still to come. Choose today or an earlier day.")
+    try:
+        with db.get_connection(faculty_id) as conn:
+            _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+            for entry in entries:
+                if entry["present"] is None:
+                    conn.execute("DELETE FROM app.attendance WHERE course_id = %s AND day = %s "
+                                 "AND student_id = %s", (course_id, day, entry["student_id"]))
+                    continue
+                conn.execute(
+                    "INSERT INTO app.attendance (institution_id, course_id, student_id, day, present, "
+                    "entered_by) VALUES (app.my_institution(), %s, %s, %s, %s, %s) "
+                    "ON CONFLICT (course_id, day, student_id) DO UPDATE SET present = excluded.present",
+                    (course_id, entry["student_id"], day, entry["present"], faculty_id))
+            return _attendance(conn, course_id, day)
+    except ForeignKeyViolation:
+        raise RuleError(NOT_ENROLLED) from None
+
+
+def delete_attendance(faculty_id, course_id, day):
+    """For a day without a class that was saved by mistake."""
+    with db.get_connection(faculty_id) as conn:
+        _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+        conn.execute("DELETE FROM app.attendance WHERE course_id = %s AND day = %s",
+                     (course_id, day))
+        return _attendance(conn, course_id, day)
+
+
 # ---- What a student sees ----
 
 def my_courses(student_id):
@@ -311,7 +370,12 @@ def my_courses(student_id):
             FROM app.quizzes q
             LEFT JOIN app.quiz_attempts a ON a.quiz_id = q.id AND a.student_id = %s
             WHERE q.kind = 'class' ORDER BY q.created_at DESC, q.id""", (student_id,))
+        attended = {row["course_id"]: {"attended": row["attended"], "held": row["held"]}
+                    for row in conn.execute("""
+            SELECT course_id, count(*) AS held, count(*) FILTER (WHERE present) AS attended
+            FROM app.attendance WHERE student_id = %s GROUP BY course_id""", (student_id,))}
     return [{**c, "exams": [e for e in exams if e["course_id"] == c["id"]],
              "assignments": [a for a in assignments if a["course_id"] == c["id"]],
-             "quizzes": [{**q, "id": q["id"].hex} for q in quizzes if q["course_id"] == c["id"]]}
+             "quizzes": [{**q, "id": q["id"].hex} for q in quizzes if q["course_id"] == c["id"]],
+             "attendance": attended.get(c["id"], {"attended": 0, "held": 0})}
             for c in found]

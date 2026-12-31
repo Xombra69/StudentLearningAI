@@ -102,7 +102,7 @@ add your own `GEMINI_API_KEY=` line, then restart the API. See what it used with
 
 ## Working now
 
-Sign-in with three roles, courses, exams, marks, assignments, class quizzes, notifications, messages
+Sign-in with three roles, courses, attendance, exams, marks, assignments, class quizzes, notifications, messages
 to phones and computers, and the administrator's totals and log.
 
 Everything the Streamlit app does except creating profiles, which are now accounts made by an

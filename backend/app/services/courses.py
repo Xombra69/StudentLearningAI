@@ -109,7 +109,7 @@ def remove_person(admin_id, course_id, person_id):
                              (course_id, person_id))
             return _details(conn, course_id)
     except ForeignKeyViolation:
-        raise RuleError("This student has marks or work in this course, so they stay in it.") from None
+        raise RuleError("This student has marks, work or attendance in this course, so they stay in it.") from None
 
 
 # ---- Exams ----

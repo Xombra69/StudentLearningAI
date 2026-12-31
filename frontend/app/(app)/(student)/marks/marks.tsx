@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import admin from "@/components/admin.module.css";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
@@ -37,6 +38,13 @@ function QuizResult({ quiz }: { quiz: ClassQuiz }) {
 
 export default function Marks() {
   const { data, error, reload } = useLoad<MyCourse[]>("/my-courses");
+
+  // The Today page links to one assignment, which is only here once the courses have loaded
+  const loaded = data !== null;
+  useEffect(() => {
+    if (loaded && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [loaded]);
+
   return (
     <>
       <h1 className={ui.title}>Marks</h1>
@@ -78,7 +86,7 @@ export default function Marks() {
             {course.assignments.length === 0 && <p className={ui.small}>No assignments yet.</p>}
             <ul className={admin.list}>
               {course.assignments.map((assignment) => (
-                <li key={assignment.id}>
+                <li key={assignment.id} id={`assignment-${assignment.id}`} className={styles.assignment}>
                   <div className={admin.line}>
                     <span className={admin.who}>
                       {assignment.title}
@@ -117,7 +125,7 @@ export default function Marks() {
       <section className={ui.card} aria-label="Who can see this">
         <h2>What your faculty can see</h2>
         <p>
-          The faculty of a course can see your exam marks, absences, assignments and class quiz scores
+          The faculty of a course can see your exam marks, attendance, assignments and class quiz scores
           in that course, and use them to notice who may need help. They cannot see your files, notes or
           chat.
         </p>

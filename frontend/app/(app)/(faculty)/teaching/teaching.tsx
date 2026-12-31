@@ -19,6 +19,7 @@ function lines(course: TaughtCourse) {
     return found > 0 && `${found} ${text}`;
   };
   return [
+    { href: "/attendance", name: "Attendance", about: ["Mark who was absent from a class"] },
     { href: "/exams", name: "Exams", about: [plural(course.exams.length, "exam"), hidden(course.exams)] },
     {
       href: "/assignments",

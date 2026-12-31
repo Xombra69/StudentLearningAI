@@ -120,6 +120,25 @@ def test_faculty_cannot_sign_as_someone_else(acting, root, w, sql):
     refused(acting, w.teacher, errors.InsufficientPrivilege, sql, {**vars(w), "s3": s3, "add": None})
 
 
+@pytest.mark.parametrize("who, sees, changes", [
+    ("teacher", 1, 1), ("s1", 1, 0), ("admin", 1, 0), ("s2", 0, 0), ("teacher2", 0, 0),
+    ("b_admin", 0, 0), ("b_teacher", 0, 0), (None, 0, 0)])
+def test_who_sees_and_changes_attendance(acting, w, who, sees, changes):
+    with acting(who and getattr(w, who)) as q:
+        assert counts(q, ["attendance"]) == {"attendance": sees}
+        assert q("UPDATE app.attendance SET present = false").rowcount == changes
+        assert q("DELETE FROM app.attendance").rowcount == changes
+
+
+def test_attendance_stays_with_its_student_and_day(acting, w):
+    refused(acting, w.teacher, errors.CheckViolation, "UPDATE app.attendance SET day = '2026-01-06'")
+    new = ("INSERT INTO app.attendance (institution_id, course_id, student_id, day, present, "
+           "entered_by) VALUES (%s, %s, %s, '2026-01-06', true, %s)")
+    refused(acting, w.teacher, errors.ForeignKeyViolation, new, (w.a, w.c1, w.s2, w.teacher))
+    refused(acting, w.teacher, errors.InsufficientPrivilege, new, (w.a, w.c1, w.s1, w.teacher2))
+    refused(acting, w.s1, errors.InsufficientPrivilege, new, (w.a, w.c1, w.s1, w.s1))
+
+
 COLLEGE_NEWS = ("INSERT INTO app.announcements (institution_id, course_id, author_id, title, body) "
                 "VALUES (%s, NULL, %s, 'x', 'x')")
 

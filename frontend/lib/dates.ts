@@ -47,6 +47,11 @@ export function fromUtc(value: string) {
   return UTC_MOMENT.format(new Date(`${value.replace(" ", "T")}Z`));
 }
 
-export function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+export function plural(count: number, word: string, many = `${word}s`) {
+  return `${count} ${count === 1 ? word : many}`;
+}
+
+/** Rounded down, so that 74.9% never looks like the 75% a college may ask for */
+export function attendancePercent({ attended, held }: { attended: number; held: number }) {
+  return held === 0 ? null : Math.floor((100 * attended) / held);
 }

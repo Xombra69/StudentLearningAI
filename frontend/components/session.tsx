@@ -30,6 +30,7 @@ const STUDENT_PAGES: Page[] = [
 
 const FACULTY_PAGES: Page[] = [
   { href: "/teaching", icon: "study", name: "My courses" },
+  { href: "/attendance", icon: "today", name: "Attendance" },
   { href: "/exams", icon: "marks", name: "Exams" },
   { href: "/assignments", icon: "notes", name: "Assignments" },
   { href: "/class-quizzes", icon: "quiz", name: "Class quizzes" },

@@ -1,9 +1,12 @@
-"""Marks and assignments: entered by faculty, seen by students once published."""
+"""Marks, assignments and attendance: entered by faculty, seen by students."""
+from datetime import date
+
 from fastapi import APIRouter
 
 from app.core.identity import Faculty, Student
-from app.schemas import (AssignmentInput, CourseName, ExamRegister, HandInRegister, HandInsSave,
-                         MarksSave, MyCourse, Publish, RecordId, SharedStudy, TaughtCourse)
+from app.schemas import (AssignmentInput, AttendanceDay, AttendanceSave, CourseName, ExamRegister,
+                         HandInRegister, HandInsSave, MarksSave, MyCourse, Publish, RecordId,
+                         SharedStudy, TaughtCourse)
 from app.services import teaching
 
 router = APIRouter(tags=["Teaching"])
@@ -29,6 +32,23 @@ def read_course(faculty: Faculty, course_id: RecordId):
 def read_practice(faculty: Faculty, course_id: RecordId):
     """Only students who chose to share a subject with this course."""
     return teaching.shared_practice(faculty["id"], course_id)
+
+
+@router.get("/teaching/courses/{course_id}/attendance", response_model=AttendanceDay)
+def read_attendance(faculty: Faculty, course_id: RecordId, day: date):
+    return teaching.attendance(faculty["id"], course_id, day)
+
+
+@router.put("/teaching/courses/{course_id}/attendance", response_model=AttendanceDay)
+def save_attendance(faculty: Faculty, course_id: RecordId, sent: AttendanceSave):
+    """Saves only the students that are sent. They see it at once."""
+    return teaching.save_attendance(faculty["id"], course_id, sent.day,
+                                    [e.model_dump() for e in sent.entries])
+
+
+@router.delete("/teaching/courses/{course_id}/attendance", response_model=AttendanceDay)
+def delete_attendance(faculty: Faculty, course_id: RecordId, day: date):
+    return teaching.delete_attendance(faculty["id"], course_id, day)
 
 
 @router.get("/teaching/exams/{exam_id}/marks", response_model=ExamRegister)

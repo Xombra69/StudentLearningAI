@@ -98,6 +98,8 @@ def w(admin_conn):
     w.assignment = add("assignments", **course, created_by=w.teacher, title="A",
                        due_at="2030-01-01T10:00Z", max_marks=10)
     add("assignment_submissions", **course, assignment_id=w.assignment, student_id=w.s1, marks=5)
+    w.attendance = add("attendance", **course, student_id=w.s1, day="2026-01-05", present=True,
+                       entered_by=w.teacher)
     add("announcements", **course, author_id=w.teacher, title="A", body="B")
 
     def quiz(**values):

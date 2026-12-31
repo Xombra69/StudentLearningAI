@@ -10,8 +10,8 @@ for people aged 18 or over.
 
 | Role | Can |
 |---|---|
-| Student | Add study files, ask questions about them, get notes and practice quizzes, take class quizzes, and see progress and published marks |
-| Faculty | Enter and publish marks, set assignments, write class quizzes or have the AI draft them, see who may need support, and see practice results that students share |
+| Student | Add study files, ask questions about them, get notes and practice quizzes, take class quizzes, and see what is due, attendance, progress and published marks |
+| Faculty | Mark attendance, enter and publish marks, set assignments, write class quizzes or have the AI draft them, see who may need support, and see practice results that students share |
 | Administrator | Add people, courses and exams, switch accounts off, and see totals and a log of changes |
 
 Nobody else can read a student's files, notes, chats or practice quizzes on the website, including

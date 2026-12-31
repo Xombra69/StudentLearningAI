@@ -220,6 +220,17 @@ class HandInsSave(Request):
     entries: list[HandInEntry] = Field(min_length=1, max_length=1000)
 
 
+class AttendanceEntry(Request):
+    """present is true, false, or null to clear the record."""
+    student_id: RecordId
+    present: bool | None
+
+
+class AttendanceSave(Request):
+    day: date
+    entries: list[AttendanceEntry] = Field(min_length=1, max_length=1000)
+
+
 class ClassQuizCreate(Request):
     topic: Title
 
@@ -758,6 +769,27 @@ class HandInRegister(AssignmentRecord):
     students: list[StudentHandIn]
 
 
+class StudentAttendance(BaseModel):
+    id: int
+    name: str
+    roll_number: str | None
+    present: bool | None = Field(description="Empty when nothing is recorded for this day")
+    attended: int
+    held: int
+
+
+class AttendanceDay(BaseModel):
+    day: date
+    saved: bool
+    days: list[date] = Field(description="Every day with attendance, newest first")
+    students: list[StudentAttendance]
+
+
+class MyAttendance(BaseModel):
+    attended: int
+    held: int
+
+
 class MyExam(ExamRecord):
     marks: float | None
     absent: bool
@@ -776,3 +808,4 @@ class MyCourse(CourseName):
     exams: list[MyExam]
     assignments: list[MyAssignment]
     quizzes: list[MyClassQuiz]
+    attendance: MyAttendance

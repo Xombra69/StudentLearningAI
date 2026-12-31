@@ -67,8 +67,6 @@ export type Job<Result> = {
   result: Result | null;
 };
 
-export type Today = { quizzes: number; average: number | null };
-
 export type Subject = {
   id: number;
   name: string;
@@ -361,6 +359,20 @@ export type StudentHandIn = InRegister & {
 };
 export type HandInRegister = Assignment & { students: StudentHandIn[] };
 
+export type AttendanceDay = {
+  day: string;
+  saved: boolean;
+  days: string[]; // newest first
+  students: {
+    id: number;
+    name: string;
+    roll_number: string | null;
+    present: boolean | null;
+    attended: number;
+    held: number;
+  }[];
+};
+
 export type MyCourse = CourseName & {
   exams: (Exam & { marks: number | null; absent: boolean; published: boolean })[];
   assignments: (Assignment & {
@@ -371,4 +383,5 @@ export type MyCourse = CourseName & {
     published: boolean;
   })[];
   quizzes?: MyClassQuiz[]; // see questions_asked
+  attendance?: { attended: number; held: number }; // see questions_asked
 };

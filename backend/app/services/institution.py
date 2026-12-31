@@ -4,6 +4,7 @@ A group of fewer than SMALLEST_GROUP students is never shown, because its total 
 one person's result. Departments and the institution add up only the courses that are shown.
 Otherwise, a hidden course could be worked out from the difference."""
 import re
+from datetime import date
 
 from app.database import db
 from app.services import teaching
@@ -198,6 +199,17 @@ def _hand_in(action, old, new):
     return changed + _published(old, new)
 
 
+def _attendance(action, old, new):
+    def state(values):
+        return "present" if values["present"] else "absent"
+
+    day = date.fromisoformat((new or old)["day"])
+    about = f"Attendance of {day.day} {day:%b %Y}"
+    if action == "delete":
+        return [f"{about} removed: {state(old)}"]
+    return [f"{about} changed: {state(old)} → {state(new)}"]
+
+
 def _exam(action, old, new):
     if action == "update":
         return _different(old, new, {"name": "Name", "type": "Type", "exam_date": "Date",
@@ -224,4 +236,4 @@ def _account(action, old, new):
 
 
 DESCRIBE = {"exam_marks": _exam_mark, "assignment_submissions": _hand_in, "exams": _exam,
-            "users": _account}
+            "users": _account, "attendance": _attendance}

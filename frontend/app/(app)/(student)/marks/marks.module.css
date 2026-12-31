@@ -4,3 +4,8 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+
+/* Linked from the Today page */
+.assignment {
+  scroll-margin-top: 6rem;
+}
