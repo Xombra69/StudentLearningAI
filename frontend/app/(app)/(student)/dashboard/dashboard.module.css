@@ -1,0 +1,338 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.main {
+  min-width: 0;
+}
+
+.aside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (min-width: 75rem) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+
+  .aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The banner */
+.banner {
+  padding: 1.75rem 1.5rem;
+  border-radius: 20px;
+  color: #fff;
+  background: var(--active);
+}
+
+.hello {
+  display: flex;
+  gap: 1.25rem;
+  align-items: center;
+}
+
+.hello > div {
+  min-width: 0;
+}
+
+.hello h1 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.picture {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  height: 5rem;
+  border: 3px solid rgb(255 255 255 / 70%);
+  border-radius: 50%;
+  color: var(--text);
+  background: var(--bubble);
+  font-size: 2.6rem;
+  line-height: 1;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.facts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: center;
+  padding: 0.9rem 0.75rem;
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+  text-align: center;
+}
+
+.facts dd {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.facts dt {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The boxes with a circle */
+.rings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.ring {
+  display: grid;
+  justify-items: center;
+  padding: 1.25rem 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--surface);
+  text-align: center;
+  text-decoration: none;
+}
+
+.ring:hover,
+a.box:hover {
+  border-color: var(--primary);
+  background: var(--hover);
+}
+
+.circle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 6rem;
+}
+
+.circle svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.circle circle {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 11;
+}
+
+.circle circle + circle {
+  stroke: var(--primary);
+}
+
+.circle strong {
+  position: relative;
+  font-size: 1.25rem;
+}
+
+.name {
+  margin-top: 0.6rem;
+  font-weight: 600;
+}
+
+.ring small {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.attendance {
+  margin-top: 1rem;
+}
+
+/* The boxes on the side */
+.box {
+  display: block;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--surface);
+  text-decoration: none;
+}
+
+.box h2 {
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+.box progress {
+  display: block;
+  width: 100%;
+  height: 0.6rem;
+  margin: 0.5rem 0;
+}
+
+.big {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.streak {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 0.75rem;
+  text-align: center;
+}
+
+.streak > div + div {
+  border-left: 1px solid var(--border);
+}
+
+.streak dt {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.streak dd {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+/* The calendar */
+.month {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.month h2 {
+  flex: 1;
+}
+
+.month button {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 10px;
+  color: var(--text);
+  background: none;
+  font: inherit;
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.month button:hover {
+  background: var(--hover);
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  list-style: none;
+}
+
+.days li {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: var(--background);
+  font-size: 0.9375rem;
+}
+
+.days .weekday {
+  aspect-ratio: auto;
+  color: var(--muted);
+  background: none;
+}
+
+.days .present,
+.legend .present {
+  color: #fff;
+  background: #1f7a4a;
+}
+
+.days .absent,
+.legend .absent {
+  color: #fff;
+  background: #c2382f;
+}
+
+.planned::after {
+  content: "";
+  position: absolute;
+  bottom: 12%;
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  background: var(--notice);
+}
+
+.present.planned::after,
+.absent.planned::after {
+  background: #fff;
+}
+
+.days .now {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  font-weight: 700;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.9rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.legend i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 4px;
+}
+
+.legend .dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--notice);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

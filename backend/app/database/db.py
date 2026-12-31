@@ -10,7 +10,7 @@ import threading
 import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import psycopg
 from psycopg.pq import TransactionStatus
@@ -209,6 +209,29 @@ def get_student(student_id):
                 "p.notice_seen_at IS NOT NULL AS notice_seen "
                 "FROM app.users u JOIN app.student_profiles p ON p.user_id = u.id "
                 "WHERE u.id = %s", (student_id,))
+
+
+def get_student_record(student_id):
+    return _one(student_id, "SELECT roll_number, year FROM app.student_profiles WHERE user_id = %s",
+                (student_id,))
+
+
+def get_active_days(student_id):
+    """The days, in India time, on which the student finished a quiz or handed in files."""
+    rows = _all(student_id, """
+        SELECT DISTINCT (moment AT TIME ZONE interval '5 hours 30 minutes')::date AS day
+        FROM (SELECT submitted_at AS moment FROM app.quiz_attempts WHERE student_id = %(id)s
+              UNION ALL SELECT app.handed_in_at(id) FROM app.quizzes WHERE kind = 'class'
+              UNION ALL SELECT created_at FROM app.submission_files WHERE student_id = %(id)s) m
+        WHERE moment IS NOT NULL""", {"id": student_id})
+    return [date.fromisoformat(row["day"]) for row in rows]
+
+
+def get_attendance_days(student_id):
+    """For each day, how many of the classes with attendance the student attended."""
+    return _all(student_id, "SELECT day, count(*) FILTER (WHERE present) AS attended, count(*) AS held "
+                            "FROM app.attendance WHERE student_id = %s GROUP BY day ORDER BY day",
+                (student_id,))
 
 
 def set_avatar(student_id, avatar):

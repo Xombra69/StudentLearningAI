@@ -2,7 +2,7 @@ from fastapi import APIRouter
 
 from app.core.identity import Student
 from app.database import db
-from app.schemas import Profile, ProfileUpdate, Today
+from app.schemas import Dashboard, Profile, ProfileUpdate, Today
 from app.services import planner, profiles, progress
 
 router = APIRouter(tags=["Profile and today"])
@@ -35,3 +35,10 @@ def today(student: Student):
     with db.transaction():
         return {**progress.today_stats(student["id"]),
                 "reminders": planner.reminders(student["id"])}
+
+
+@router.get("/dashboard", response_model=Dashboard)
+def dashboard(student: Student):
+    """What only the student's dashboard shows."""
+    with db.transaction():
+        return progress.dashboard(student["id"])

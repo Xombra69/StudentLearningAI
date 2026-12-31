@@ -107,6 +107,16 @@ export type Profile = {
   notice_seen?: boolean; // see questions_asked
 };
 
+export type DashboardNumbers = {
+  roll_number: string | null;
+  year: number | null;
+  quizzes: number;
+  average: number | null;
+  streak: number;
+  best_streak: number;
+  attendance: { day: string; attended: number; held: number }[];
+};
+
 export type Quiz = {
   id: string;
   topic: string;

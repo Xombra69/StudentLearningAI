@@ -38,8 +38,9 @@ const nextConfig: NextConfig = {
   redirects: async () =>
     [
       ["/profile", "/home"],
-      ["/planner", "/today"],
-      ["/study", "/today"],
+      ["/today", "/dashboard"],
+      ["/planner", "/dashboard"],
+      ["/study", "/dashboard"],
       ["/subjects", "/notes"],
       ["/library", "/notes"],
     ].map(([source, destination]) => ({ source, destination, permanent: false })),

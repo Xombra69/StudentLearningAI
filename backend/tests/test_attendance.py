@@ -84,3 +84,16 @@ def test_what_is_refused(as_, people, course, ids):  # noqa: F811
     # A student with records stays in the course
     gone = as_("Admin", "DELETE", f"/admin/courses/{course}/people/{student}")
     assert gone.status_code == 409
+
+
+def test_the_days_on_the_dashboard(as_, course, ids):  # noqa: F811
+    root("UPDATE app.student_profiles SET roll_number = 'CS001', year = 2 WHERE user_id = %s",
+         (ids["Student"],))
+    save(as_, course, MONDAY, (ids["Student"], True), (ids["Second"], True))
+    save(as_, course, TUESDAY, (ids["Student"], False), (ids["Second"], True))
+    seen = as_("Student", "GET", "/dashboard").json()
+    assert (seen["roll_number"], seen["year"]) == ("CS001", 2)
+    assert seen["attendance"] == [{"day": MONDAY, "attended": 1, "held": 1},
+                                  {"day": TUESDAY, "attended": 0, "held": 1}]
+    assert (seen["quizzes"], seen["average"], seen["streak"], seen["best_streak"]) == (0, None, 0, 0)
+    assert as_("Teacher", "GET", "/dashboard").status_code == 403

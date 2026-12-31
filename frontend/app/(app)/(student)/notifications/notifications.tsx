@@ -43,7 +43,7 @@ export default function Notifications() {
             {data.items.map((item) => (
               <Row
                 key={item.id}
-                href={item.link ?? "/today"}
+                href={item.link ?? "/dashboard"}
                 name={item.title}
                 about={[item.body, fromUtc(item.created_at)].filter(Boolean).join(" · ")}
               >

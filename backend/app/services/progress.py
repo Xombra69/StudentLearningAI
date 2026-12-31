@@ -1,4 +1,6 @@
-"""Numbers for the Today and Progress pages."""
+"""Numbers for the Dashboard and Progress pages."""
+from datetime import timedelta
+
 from app.agents import performance_agent
 from app.database import db
 from app.services import planner
@@ -17,6 +19,27 @@ def today_stats(student_id, now=None):
             "quizzes": len(history),
             "average": _percent(sum(q["score"] for q in history),
                                 sum(q["total"] for q in history))}
+
+
+def dashboard(student_id, today=None):
+    history = db.get_quiz_history(student_id)
+    return {**db.get_student_record(student_id),
+            "quizzes": len(history),
+            "average": _percent(sum(q["score"] for q in history),
+                                sum(q["total"] for q in history)),
+            **streaks(db.get_active_days(student_id), today or clock.today()),
+            "attendance": db.get_attendance_days(student_id)}
+
+
+def streaks(days, today):
+    """How many days in a row: now, and the most ever. A streak is not lost before the day is over."""
+    best = length = 0
+    last = None
+    for day in sorted(days):
+        length = length + 1 if last and day - last == timedelta(days=1) else 1
+        best, last = max(best, length), day
+    return {"streak": length if last and today - last <= timedelta(days=1) else 0,
+            "best_streak": best}
 
 
 def overview(student_id, subject_id=None):

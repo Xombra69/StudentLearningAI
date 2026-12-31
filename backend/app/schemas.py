@@ -612,6 +612,22 @@ class Today(BaseModel):
     reminders: list[str]
 
 
+class DayAttended(BaseModel):
+    day: date
+    attended: int
+    held: int
+
+
+class Dashboard(BaseModel):
+    roll_number: str | None
+    year: int | None
+    quizzes: int
+    average: int | None
+    streak: int = Field(description="Days in a row with a quiz or a hand-in, up to today or yesterday")
+    best_streak: int
+    attendance: list[DayAttended]
+
+
 class Exam(BaseModel):
     state: Literal["none", "passed", "today", "ahead"]
     days: int | None

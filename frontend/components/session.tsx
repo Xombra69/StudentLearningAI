@@ -20,7 +20,7 @@ type Page = { href: string; icon: IconName; name: string };
 const ANNOUNCEMENTS: Page = { href: "/announcements", icon: "announcements", name: "Announcements" };
 
 const STUDENT_PAGES: Page[] = [
-  { href: "/today", icon: "today", name: "Today" },
+  { href: "/dashboard", icon: "subjects", name: "Dashboard" },
   { href: "/notes", icon: "notes", name: "Notes" },
   { href: "/chat", icon: "chat", name: "Chat" },
   { href: "/quiz", icon: "quiz", name: "Quiz" },
