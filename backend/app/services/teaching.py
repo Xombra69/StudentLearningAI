@@ -2,6 +2,7 @@
 
 The database makes sure that faculty only reach the courses they teach, and that students
 only see their own published results."""
+import json
 from contextlib import nullcontext
 
 from psycopg.errors import CheckViolation, ForeignKeyViolation
@@ -29,11 +30,12 @@ RESULTS = """
     FROM app.assignment_submissions s JOIN app.assignments a ON a.id = s.assignment_id"""
 
 
-# The files a student handed in for an assignment
+# The files a student handed in for an assignment, with what faculty marked on them. The database
+# shows a student these marks only after the result was published
 FILES = """coalesce((
-    SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'kind', f.kind, 'size', f.size)
-                     ORDER BY f.position)
-    FROM app.submission_files f WHERE f.assignment_id = s.assignment_id
+    SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'kind', f.kind, 'size', f.size,
+                                        'annotations', coalesce(n.items, '[]')) ORDER BY f.position)
+    FROM app.submission_files f LEFT JOIN app.file_annotations n ON n.file_id = f.id WHERE f.assignment_id = s.assignment_id
         AND f.student_id = s.student_id), '[]') AS files"""
 # The questions of an assignment that faculty attached
 QUESTIONS = """coalesce((
@@ -239,6 +241,21 @@ def change_assignment(faculty_id, assignment_id, title, due_at, instructions="",
     return course(faculty_id, course_id)
 
 
+def extend_deadline(faculty_id, assignment_id, due_at):
+    """Students who are not graded yet are notified, and can hand in again."""
+    later = db.from_india(due_at.isoformat())
+    with db.get_connection(faculty_id) as conn:
+        found = conn.execute("SELECT course_id, %s::timestamptz > greatest(due_at, now()) AS later "
+                             "FROM app.assignments WHERE id = %s FOR UPDATE",
+                             (later, assignment_id)).fetchone()
+        if found is None:
+            raise NotFound("Assignment")
+        if not found["later"]:
+            raise RuleError("Choose a time that is later than now and than the old deadline.")
+        conn.execute("UPDATE app.assignments SET due_at = %s WHERE id = %s", (later, assignment_id))
+    return course(faculty_id, found["course_id"])
+
+
 def _attach(conn, assignment_id, course_id, records):
     for file in records:
         conn.execute("INSERT INTO app.assignment_files (institution_id, assignment_id, course_id, "
@@ -338,6 +355,29 @@ def save_hand_ins(faculty_id, assignment_id, entries):
         raise RuleError(f"The highest mark is {highest:g}. Nothing was saved.") from None
     except ForeignKeyViolation:
         raise RuleError(NOT_ENROLLED) from None
+
+
+def grade(faculty_id, assignment_id, student_id, entry, files, published):
+    """The marks and remarks of one student, what was marked on their files, and whether they see
+    it now. files has the ID and annotations of every file that was looked at."""
+    with db.transaction():
+        save_hand_ins(faculty_id, assignment_id, [{"student_id": student_id, **entry}])
+        with db.get_connection(faculty_id) as conn:
+            there = {r["id"] for r in conn.execute(
+                "SELECT id FROM app.submission_files WHERE assignment_id = %s AND student_id = %s",
+                (assignment_id, student_id))}
+            if {db.as_uuid(file["id"]) for file in files} != there:
+                raise RuleError("The student has handed in other files meanwhile. Open their work again.")
+            for file in files:
+                conn.execute(
+                    "INSERT INTO app.file_annotations (file_id, institution_id, items) "
+                    "VALUES (%s, app.my_institution(), %s) "
+                    "ON CONFLICT (file_id) DO UPDATE SET items = excluded.items",
+                    (db.as_uuid(file["id"]), json.dumps(file["annotations"])))
+            conn.execute("UPDATE app.assignment_submissions SET published = %s WHERE assignment_id = %s "
+                         "AND student_id = %s AND published <> %s",
+                         (published, assignment_id, student_id, published))
+            return _hand_ins(conn, assignment_id)
 
 
 def publish_hand_ins(faculty_id, assignment_id, published):

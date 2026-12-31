@@ -29,6 +29,12 @@ export function dateOf(value: string) {
   return DATE.format(new Date(`${value}T00:00:00`));
 }
 
+/** "2026-01-06T18:00", as a box for a date and time wants it */
+export function inputTime(moment: Date) {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${moment.getFullYear()}-${two(moment.getMonth() + 1)}-${two(moment.getDate())}T${two(moment.getHours())}:${two(moment.getMinutes())}`;
+}
+
 /** Today as "2026-01-06", for the limits of a date box */
 export function today() {
   const now = new Date();

@@ -6,7 +6,7 @@ from fastapi import APIRouter, File, Form, Response, UploadFile
 
 from app.core.identity import Faculty, Person, Student
 from app.schemas import (AssignmentInput, AssignmentUpload, AttendanceDay, AttendanceSave, CourseName,
-                         ExamRegister, HandInRegister, HandInsSave, MarksSave, MyCourse, Publish,
+                         Deadline, ExamRegister, Grade, HandInRegister, HandInsSave, MarksSave, MyCourse, Publish,
                          RecordId, SharedStudy, TaughtCourse)
 from app.services import hand_ins, teaching
 
@@ -145,6 +145,19 @@ def read_hand_ins(faculty: Faculty, assignment_id: RecordId):
 def save_hand_ins(faculty: Faculty, assignment_id: RecordId, sent: HandInsSave):
     return teaching.save_hand_ins(faculty["id"], assignment_id,
                                   [e.model_dump() for e in sent.entries])
+
+
+@router.put("/teaching/assignments/{assignment_id}/students/{student_id}", response_model=HandInRegister)
+def grade(faculty: Faculty, assignment_id: RecordId, student_id: RecordId, sent: Grade):
+    """Everything about one student's work at once: all of it is saved, or nothing."""
+    details = sent.model_dump()
+    return teaching.grade(faculty["id"], assignment_id, student_id, files=details.pop("files"),
+                          published=details.pop("published"), entry=details)
+
+
+@router.post("/teaching/assignments/{assignment_id}/extend", response_model=TaughtCourse)
+def extend_deadline(faculty: Faculty, assignment_id: RecordId, sent: Deadline):
+    return teaching.extend_deadline(faculty["id"], assignment_id, sent.due_at)
 
 
 @router.post("/teaching/assignments/{assignment_id}/publish", response_model=HandInRegister)

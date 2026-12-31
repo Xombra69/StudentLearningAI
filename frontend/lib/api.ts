@@ -379,9 +379,14 @@ export type ExamRegister = Exam & { students: StudentMark[] };
 
 export type HandInFile = { id: string; name: string; kind: "jpg" | "png" | "pdf" | "docx"; size: number };
 
+/** A mark of the teacher on a page. x and y go from 0 to 1, from the top left corner. */
+export type Annotation = { page: number; x: number; y: number; kind: "tick" | "cross" | "note"; text: string };
+
+export type SubmittedFile = HandInFile & { annotations?: Annotation[] }; // see questions_asked
+
 export type StudentHandIn = InRegister & {
   handed_in_at?: string | null; // see questions_asked
-  files?: HandInFile[]; // see questions_asked
+  files?: SubmittedFile[]; // see questions_asked
   handed_in: boolean | null;
   marks: number | null;
   feedback: string;
@@ -407,7 +412,7 @@ export type MyAssignment = Assignment & {
   past: boolean;
   handed_in: boolean | null; // what faculty published
   handed_in_at?: string | null; // when the student sent files. See questions_asked
-  files?: HandInFile[]; // see questions_asked
+  files?: SubmittedFile[]; // see questions_asked
   marks: number | null;
   feedback: string;
   published: boolean;

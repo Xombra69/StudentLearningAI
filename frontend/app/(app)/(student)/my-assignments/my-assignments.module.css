@@ -17,3 +17,7 @@
 .form p:empty {
   display: none;
 }
+
+.marked {
+  margin-top: 1rem;
+}

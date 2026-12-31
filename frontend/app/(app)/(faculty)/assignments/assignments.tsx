@@ -15,8 +15,8 @@ export default function AssignmentsOfCourses() {
       <OneCourse
         key={id}
         id={courseId}
-        back={studentId ? `/assignments?course=${courseId}&id=${id}` : "/assignments"}
-        backTo={studentId ? "All students" : "All assignments"}
+        back="/assignments"
+        backTo="All assignments"
       >
         {(course, { reload, update }) => (
           <AssignmentPage id={id} studentId={studentId} course={course} onChange={update} onSaved={reload} />

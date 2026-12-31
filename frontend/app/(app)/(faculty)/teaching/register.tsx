@@ -21,7 +21,7 @@ export function Recorded({ item, students }: Props) {
 }
 
 type FormProps = {
-  register: Omit<ReturnType<typeof useRegister>, "students" | "editOf" | "edit" | "saveAll"> & {
+  register: Omit<ReturnType<typeof useRegister>, "students" | "editOf" | "edit" | "saveAll" | "replace"> & {
     students: unknown[];
   };
   recorded: number;

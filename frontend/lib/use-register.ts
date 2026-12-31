@@ -59,6 +59,8 @@ export function useRegister<Student, Edit>(
     editOf: (student: Student & { id: number }) => edits[student.id] ?? toEdit(student),
     edit: (id: number, value: Edit) => setEdits((old) => ({ ...old, [id]: value })),
     save: () => put(changed.map((s) => [s.id, edits[s.id]])),
+    /** Shows a register that was saved in another way. */
+    replace: (saved: Register<Student>) => update(() => saved),
     /** Saves the same for several students at once, without editing them first. */
     saveAll: (all: { id: number }[], value: Edit) => put(all.map((s) => [s.id, value])),
     publish: (published: boolean) =>

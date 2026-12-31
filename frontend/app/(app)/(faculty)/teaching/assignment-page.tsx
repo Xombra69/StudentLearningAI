@@ -1,9 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Section from "@/components/section";
 import ui from "@/components/ui.module.css";
 import type { TaughtCourse } from "@/lib/api";
 import { aboutAssignment, AssignmentForm } from "./assignments";
+import ExtendDeadline from "./extend-deadline";
 import HandIns from "./hand-ins";
 import QuestionFiles from "./question-files";
 import { Recorded } from "./register";
@@ -21,17 +23,6 @@ export default function AssignmentPage({ id, studentId, course, onChange, onSave
   const router = useRouter();
   const assignment = course.assignments.find((a) => a.id === id);
   if (!assignment) return <p className={ui.card}>This assignment is no longer here.</p>;
-  // A new maximum changes which boxes are shown
-  const handIns = (
-    <HandIns
-      key={`${assignment.max_marks}/${studentId}`}
-      assignment={assignment}
-      href={`/assignments?course=${course.id}&id=${id}`}
-      studentId={studentId}
-      onSaved={onSaved}
-    />
-  );
-  if (studentId) return handIns;
   return (
     <>
       <h1 className={ui.title}>{assignment.title}</h1>
@@ -39,10 +30,18 @@ export default function AssignmentPage({ id, studentId, course, onChange, onSave
         {course.code} · {aboutAssignment(assignment)}
       </p>
       <Recorded item={assignment} students={course.students} />
+      <Section title="Extend deadline">
+        <ExtendDeadline assignment={assignment} onChange={onChange} />
+      </Section>
       <section className={ui.card} aria-label="Student work">
         <h2>Student work</h2>
-        <p className={ui.small}>Click a student to see their work, and to add marks and remarks.</p>
-        {handIns}
+        <p className={ui.small}>Click a student to open their work here, mark it and grade it.</p>
+        <HandIns
+          assignment={assignment}
+          href={`/assignments?course=${course.id}&id=${id}`}
+          studentId={studentId}
+          onSaved={onSaved}
+        />
       </section>
       <section className={ui.card} aria-label="Question files">
         <h2>Question files</h2>

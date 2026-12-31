@@ -228,6 +228,32 @@ class HandInEntry(Request):
     feedback: str = Field("", max_length=2000)
 
 
+class Annotation(Request):
+    """A mark on a page. x and y go from 0 to 1, from the top left corner."""
+    page: int = Field(ge=0, lt=1000)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    kind: Literal["tick", "cross", "note"]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+
+
+class MarkedFile(Request):
+    id: str
+    annotations: list[Annotation] = Field(max_length=300)
+
+
+class Grade(Request):
+    handed_in: bool
+    marks: Marks | None = None
+    feedback: str = Field("", max_length=2000)
+    files: list[MarkedFile] = Field(max_length=10, description="Every file the student handed in")
+    published: bool = Field(description="Whether the student sees it now")
+
+
+class Deadline(Request):
+    due_at: Annotated[datetime, AfterValidator(india_time)]
+
+
 class HandInsSave(Request):
     entries: list[HandInEntry] = Field(min_length=1, max_length=1000)
 
@@ -813,13 +839,17 @@ class ExamRegister(ExamRecord):
     students: list[StudentMark]
 
 
+class SubmittedFile(HandInFile):
+    annotations: list[Annotation]
+
+
 class StudentHandIn(BaseModel):
     id: int
     name: str
     roll_number: str | None
     handed_in: bool | None
     handed_in_at: datetime | None
-    files: list[HandInFile]
+    files: list[SubmittedFile]
     marks: float | None
     feedback: str
     published: bool
@@ -861,7 +891,7 @@ class MyAssignment(AssignmentRecord):
     past: bool
     handed_in: bool | None = Field(description="What faculty published")
     handed_in_at: datetime | None = Field(description="When the student sent these files")
-    files: list[HandInFile]
+    files: list[SubmittedFile]
     marks: float | None
     feedback: str
     published: bool

@@ -156,3 +156,74 @@ def test_an_assignment_with_a_wrong_file_is_not_posted(as_, exam, course):  # no
     assert post(as_, course, ("a.jpg", PHOTO), who="Colleague").status_code == 404
     assert stored() == [] == root("SELECT 1 FROM app.assignments")
     assert root("SELECT 1 FROM app.notifications WHERE unique_key LIKE %s", ("assignment:%",)) == []
+
+
+# ---- Marking and more time ----
+
+TICK = {"page": 0, "x": 0.5, "y": 0.25, "kind": "tick", "text": ""}
+NOTE = {"page": 1, "x": 0.1, "y": 0.9, "kind": "note", "text": "Show the steps"}
+
+
+def grade(as_, essay, student, files, who="Teacher", **more):  # noqa: F811
+    return as_(who, "PUT", f"/teaching/assignments/{essay}/students/{student}", json={
+        "handed_in": True, "marks": 8, "feedback": "Good", "published": False,
+        "files": [{"id": i, "annotations": a} for i, a in files.items()], **more})
+
+
+def test_marks_on_a_file_are_seen_after_publishing(as_, people, essay):  # noqa: F811
+    student = people["Student"]
+    file = mine(send(as_, essay, ("a.jpg", PHOTO)))["files"][0]["id"]
+    saved = grade(as_, essay, student, {file: [TICK, NOTE]})
+    assert saved.status_code == 200, saved.text
+    row = next(s for s in saved.json()["students"] if s["id"] == student)
+    assert (row["marks"], row["feedback"], row["published"]) == (8, "Good", False)
+    assert row["files"][0]["annotations"] == [TICK, NOTE]
+    seen = mine(as_("Student", "GET", "/my-courses"))
+    assert (seen["files"][0]["annotations"], seen["marks"], seen["published"]) == ([], None, False)
+    grade(as_, essay, student, {file: [TICK]}, published=True)
+    seen = mine(as_("Student", "GET", "/my-courses"))
+    assert (seen["files"][0]["annotations"], seen["marks"], seen["published"]) == ([TICK], 8, True)
+    grade(as_, essay, student, {file: [TICK]}, published=False)
+    assert mine(as_("Student", "GET", "/my-courses"))["files"][0]["annotations"] == []
+
+
+def test_a_grade_is_saved_completely_or_not_at_all(as_, people, essay):  # noqa: F811
+    student = people["Student"]
+    file = mine(send(as_, essay, ("a.jpg", PHOTO)))["files"][0]["id"]
+    for refused in (grade(as_, essay, student, {}), grade(as_, essay, student, {"x": []}),
+                    grade(as_, essay, student, {file: [TICK]}, marks=11),
+                    grade(as_, essay, student, {file: [TICK]}, handed_in=False, marks=None)):
+        assert refused.status_code == 409, refused.text
+    assert grade(as_, essay, student, {file: [TICK]}, who="Colleague").status_code == 404
+    assert grade(as_, essay, student, {file: [TICK]}, who="Student").status_code == 403
+    for wrong in ({"x": 1.1}, {"kind": "star"}, {"text": "a" * 301}):
+        assert grade(as_, essay, student, {file: [{**TICK, **wrong}]}).status_code == 422
+    assert root("SELECT 1 FROM app.file_annotations") == []
+    assert root("SELECT marks FROM app.assignment_submissions") == [{"marks": None}]
+    # Replaced while the teacher was looking at the first file
+    send(as_, essay, ("b.jpg", PHOTO))
+    late = grade(as_, essay, student, {file: [TICK]})
+    assert late.status_code == 409 and "other files" in late.json()["detail"]
+    # Work on paper has no files
+    root("DELETE FROM app.submission_files")
+    assert grade(as_, essay, student, {}, published=True).status_code == 200
+
+
+def test_more_time(as_, people, essay):  # noqa: F811
+    url = f"/teaching/assignments/{essay}/extend"
+
+    def extend(due, who="Teacher"):
+        return as_(who, "POST", url, json={"due_at": due})
+
+    root("UPDATE app.assignments SET due_at = now() - interval '1 day' WHERE id = %s", (essay,))
+    assert send(as_, essay, ("a.jpg", PHOTO)).status_code == 409
+    assert extend("2020-01-01T10:00").status_code == 409
+    assert extend("2098-01-01T10:00", "Colleague").status_code == 404
+    made = extend("2098-01-01T10:00")
+    assert made.json()["assignments"][0]["due_at"].startswith("2098-01-01T10:00")
+    assert extend("2097-01-01T10:00").status_code == 409        # never earlier
+    news = [n for n in as_("Student", "GET", "/notifications").json()["items"]
+            if n["title"] == "More time: Essay"]
+    assert [(n["body"], n["link"]) for n in news] == [
+        ("CS101 · now due 1 Jan, 10:00", f"/my-assignments?id={essay}")]
+    assert send(as_, essay, ("a.jpg", PHOTO)).status_code == 200

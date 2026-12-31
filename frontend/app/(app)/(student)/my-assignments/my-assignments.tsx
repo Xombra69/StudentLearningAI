@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import Back from "@/components/back";
+import FilePages from "@/components/file-pages";
 import HandInFiles from "@/components/hand-in-files";
 import { Row, Rows } from "@/components/row";
 import { Problem } from "@/components/ui";
@@ -48,6 +49,8 @@ function List({ title, none, items }: { title: string; none: string; items: Post
 
 function OneAssignment({ assignment, onSent }: { assignment: Posted; onSent: (courses: MyCourse[]) => void }) {
   const files = assignment.files ?? [];
+  const marked = files.filter((file) => file.annotations?.length);
+  const others = files.filter((file) => !file.annotations?.length);
   const questions = assignment.question_files ?? [];
   const open = !assignment.past && !assignment.published;
   return (
@@ -70,11 +73,18 @@ function OneAssignment({ assignment, onSent }: { assignment: Posted; onSent: (co
           <AssignmentState assignment={assignment} />
           {assignment.handed_in_at && ` on ${dayAndTime(assignment.handed_in_at)}`}
         </p>
-        {files.length > 0 && <HandInFiles files={files} label="Files you handed in" />}
         {assignment.feedback && (
           <p className={styles.text}>
             <strong>Remarks:</strong> {assignment.feedback}
           </p>
+        )}
+        {others.length > 0 && <HandInFiles files={others} label="Files you handed in" />}
+        {marked.length > 0 && (
+          <div className={styles.marked}>
+            {marked.map((file) => (
+              <FilePages key={file.id} file={file} marks={file.annotations!} />
+            ))}
+          </div>
         )}
         {open && <HandInForm assignmentId={assignment.id} again={files.length > 0} onSent={onSent} />}
         {!open && files.length === 0 && !assignment.published && (
