@@ -2,8 +2,8 @@ from fastapi import APIRouter
 
 from app.core.identity import Student
 from app.database import db
-from app.schemas import Dashboard, Profile, ProfileUpdate, Today
-from app.services import planner, profiles, progress
+from app.schemas import Dashboard, LeaderboardChoice, Leaderboards, Profile, ProfileUpdate, Today
+from app.services import leaderboards, planner, profiles, progress
 
 router = APIRouter(tags=["Profile and today"])
 
@@ -42,3 +42,14 @@ def dashboard(student: Student):
     """What only the student's dashboard shows."""
     with db.transaction():
         return progress.dashboard(student["id"])
+
+
+@router.get("/leaderboards", response_model=Leaderboards)
+def read_leaderboards(student: Student):
+    """One for each subject. Classmates are only named to each other after both joined."""
+    return leaderboards.read(student["id"])
+
+
+@router.put("/leaderboards", response_model=Leaderboards)
+def join_leaderboards(student: Student, choice: LeaderboardChoice):
+    return leaderboards.join(student["id"], choice.joined)

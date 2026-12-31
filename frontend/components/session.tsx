@@ -27,6 +27,7 @@ const STUDENT_PAGES: Page[] = [
   { href: "/my-assignments", icon: "assignments", name: "Assignments" },
   { href: "/progress", icon: "progress", name: "Progress" },
   { href: "/marks", icon: "marks", name: "Marks" },
+  { href: "/leaderboard", icon: "leaderboard", name: "Leaderboard" },
   { href: "/registration", icon: "study", name: "Course registration" },
   ANNOUNCEMENTS,
 ];

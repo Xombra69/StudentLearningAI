@@ -44,6 +44,10 @@ class ProfileUpdate(Request):
     notice_seen: Literal[True] | None = None
 
 
+class LeaderboardChoice(Request):
+    joined: bool
+
+
 class SubjectUpdate(Request):
     """Leave a field out to keep it. Send exam_date as null to clear it. course_id shares the
     practice results with the faculty of that course, and null stops sharing."""
@@ -626,6 +630,31 @@ class Dashboard(BaseModel):
     streak: int = Field(description="Days in a row with a quiz or a hand-in, up to today or yesterday")
     best_streak: int
     attendance: list[DayAttended]
+
+
+class LeaderboardRow(BaseModel):
+    me: bool
+    name: str
+    avatar: str
+    place: int | None = Field(description="Null until the student joins")
+    points: int
+    quizzes: int | None = Field(description="What the points are made of, only for the student")
+    work: int | None
+    streak: int | None
+
+
+class Leaderboard(BaseModel):
+    id: int
+    code: str
+    name: str
+    members: int | None
+    mine: LeaderboardRow
+    rows: list[LeaderboardRow] = Field(description="The first ten places and the student")
+
+
+class Leaderboards(BaseModel):
+    joined: bool
+    boards: list[Leaderboard]
 
 
 class FacultyTask(BaseModel):

@@ -1,0 +1,52 @@
+.points {
+  margin-top: 0.5rem;
+  padding-left: 1.25rem;
+}
+
+.join {
+  margin-top: 1rem;
+}
+
+.rows {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  list-style: none;
+}
+
+.rows li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.rows .me {
+  border-color: var(--primary);
+  background: var(--hover);
+}
+
+.place {
+  width: 2rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.place span {
+  font-size: 1.4rem;
+}
+
+.picture {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -117,6 +117,22 @@ export type DashboardNumbers = {
   attendance: { day: string; attended: number; held: number }[];
 };
 
+type LeaderboardRow = {
+  me: boolean;
+  name: string;
+  avatar: string;
+  place: number | null; // null until the student joins
+  points: number;
+  quizzes: number | null; // what the points are made of, only for the student
+  work: number | null;
+  streak: number | null;
+};
+
+export type Leaderboards = {
+  joined: boolean;
+  boards: { id: number; code: string; name: string; members: number | null; mine: LeaderboardRow; rows: LeaderboardRow[] }[];
+};
+
 export type FacultyNumbers = {
   department: string;
   subjects: number;
