@@ -41,6 +41,7 @@ class Request(BaseModel):
 class ProfileUpdate(Request):
     daily_limit: int | None = Field(None, ge=profiles.MIN_LIMIT, le=profiles.MAX_LIMIT)
     avatar: Literal[profiles.AVATARS] | None = None
+    notice_seen: Literal[True] | None = None
 
 
 class SubjectCreate(Request):
@@ -514,6 +515,7 @@ class Profile(BaseModel):
     course: str
     avatar: str
     daily_limit: int
+    notice_seen: bool = Field(description="Whether they read what faculty can see")
 
 
 class Today(BaseModel):

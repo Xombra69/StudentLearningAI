@@ -31,9 +31,18 @@ def test_health_needs_no_student(server):
     assert ok(server.get("/health")) == {"status": "ok", "database": "ok"}
 
 
+def test_the_notice_is_read_once(api, sid):
+    assert api.get("/me").json()["notice_seen"] is False
+    assert api.patch("/me", json={"avatar": "owl"}).json()["notice_seen"] is False
+    for _ in range(2):
+        assert api.patch("/me", json={"notice_seen": True}).json()["notice_seen"] is True
+    assert api.get("/me").json()["notice_seen"] is True
+    assert api.patch("/me", json={"notice_seen": False}).status_code == 422
+
+
 def test_profile(api, sid):
     assert ok(api.get("/me")) == {"id": sid, "name": "Test", "course": "BSc",
-                                  "avatar": "fox", "daily_limit": 120}
+                                  "avatar": "fox", "daily_limit": 120, "notice_seen": False}
     changed = ok(api.patch("/me", json={"daily_limit": 90, "avatar": "owl"}))
     assert (changed["daily_limit"], changed["avatar"]) == (90, "owl")
     for bad in ({"daily_limit": 5}, {"daily_limit": 999}, {"avatar": "dragon"}, {"id": 2}):

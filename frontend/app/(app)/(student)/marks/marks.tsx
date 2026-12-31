@@ -126,8 +126,8 @@ export default function Marks() {
         <h2>What your faculty can see</h2>
         <p>
           The faculty of a course can see your exam marks, attendance, assignments and class quiz scores
-          in that course, and use them to notice who may need help. They cannot see your files, notes or
-          chat.
+          in that course, and use them to notice who may need help. Administrators can see
+          these records too. Neither can see your files, notes or chat.
         </p>
         <p>
           They see practice results only if you share a subject with their

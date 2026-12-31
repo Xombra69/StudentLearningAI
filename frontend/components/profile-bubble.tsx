@@ -7,6 +7,7 @@ import { explain, leave, useSession } from "@/lib/session";
 import { setTheme, useTheme, type Theme } from "@/lib/theme";
 import { useLoad } from "@/lib/use-load";
 import Dropdown from "./dropdown";
+import PrivacyNotice from "./privacy-notice";
 import { Problem } from "./ui";
 import ui from "./ui.module.css";
 import styles from "./profile-bubble.module.css";
@@ -34,27 +35,27 @@ function StudentSettings({ me, onSaved }: { me: Profile; onSaved: (me: Profile) 
 
   return (
     <>
-      <fieldset className={styles.avatars}>
-        <legend>Picture</legend>
-        {Object.entries(AVATARS).map(([id, avatar]) => (
-          <label key={id} title={avatar.name}>
-            <input
-              type="radio"
-              name="avatar"
-              aria-label={avatar.name}
-              checked={me.avatar === id}
-              onChange={() => {
-                onSaved({ ...me, avatar: id }); // at once, and back again if it cannot be saved
-                save({ avatar: id });
-              }}
-            />
-            <span aria-hidden="true">{avatar.picture}</span>
-          </label>
-        ))}
-      </fieldset>
-      <p role={message.ok ? "status" : "alert"} className={message.ok ? ui.success : ui.problem}>
-        {message.text}
-      </p>
+        <fieldset className={styles.avatars}>
+          <legend>Picture</legend>
+          {Object.entries(AVATARS).map(([id, avatar]) => (
+            <label key={id} title={avatar.name}>
+              <input
+                type="radio"
+                name="avatar"
+                aria-label={avatar.name}
+                checked={me.avatar === id}
+                onChange={() => {
+                  onSaved({ ...me, avatar: id }); // at once, and back again if it cannot be saved
+                  save({ avatar: id });
+                }}
+              />
+              <span aria-hidden="true">{avatar.picture}</span>
+            </label>
+          ))}
+        </fieldset>
+        <p role={message.ok ? "status" : "alert"} className={message.ok ? ui.success : ui.problem}>
+          {message.text}
+        </p>
     </>
   );
 }
@@ -127,20 +128,23 @@ function Bubble({
 function StudentBubble({ account, path }: { account: Account; path: string }) {
   const { data, error, reload, update } = useLoad<Profile>("/me");
   return (
-    <Bubble
-      account={account}
-      path={path}
-      picture={data ? AVATARS[data.avatar]?.picture : undefined}
-      course={data?.course}
-    >
-      {data ? (
-        <StudentSettings me={data} onSaved={(me) => update(() => me)} />
-      ) : error ? (
-        <Problem text={error} onRetry={reload} />
-      ) : (
-        <p role="status">Loading your profile…</p>
-      )}
-    </Bubble>
+    <>
+      {data?.notice_seen === false && <PrivacyNotice />}
+      <Bubble
+        account={account}
+        path={path}
+        picture={data ? AVATARS[data.avatar]?.picture : undefined}
+        course={data?.course}
+      >
+        {data ? (
+          <StudentSettings me={data} onSaved={(me) => update(() => me)} />
+        ) : error ? (
+          <Problem text={error} onRetry={reload} />
+        ) : (
+          <p role="status">Loading your profile…</p>
+        )}
+      </Bubble>
+    </>
   );
 }
 

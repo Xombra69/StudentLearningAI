@@ -24,6 +24,8 @@ def change_profile(student: Student, change: ProfileUpdate):
         db.set_daily_limit(student["id"], change.daily_limit)
     if change.avatar is not None:
         db.set_avatar(student["id"], change.avatar)
+    if change.notice_seen:
+        db.set_notice_seen(student["id"])
     return as_profile(db.get_student(student["id"]))
 
 

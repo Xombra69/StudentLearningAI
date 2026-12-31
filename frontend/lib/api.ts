@@ -100,6 +100,7 @@ export type Profile = {
   name: string;
   course: string;
   avatar: string;
+  notice_seen?: boolean; // see questions_asked
 };
 
 export type Quiz = {

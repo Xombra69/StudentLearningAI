@@ -205,7 +205,8 @@ def _add(student_id, table, /, **values):
 
 def get_student(student_id):
     return _one(student_id,
-                "SELECT u.id, u.name, p.programme AS course, u.created_at, p.avatar, p.daily_limit "
+                "SELECT u.id, u.name, p.programme AS course, u.created_at, p.avatar, p.daily_limit, "
+                "p.notice_seen_at IS NOT NULL AS notice_seen "
                 "FROM app.users u JOIN app.student_profiles p ON p.user_id = u.id "
                 "WHERE u.id = %s", (student_id,))
 
@@ -213,6 +214,11 @@ def get_student(student_id):
 def set_avatar(student_id, avatar):
     _change(student_id, "UPDATE app.student_profiles SET avatar = %s WHERE user_id = %s",
             (avatar, student_id))
+
+
+def set_notice_seen(student_id):
+    _change(student_id, "UPDATE app.student_profiles SET notice_seen_at = now() "
+                        "WHERE user_id = %s AND notice_seen_at IS NULL", (student_id,))
 
 
 def set_daily_limit(student_id, minutes):
