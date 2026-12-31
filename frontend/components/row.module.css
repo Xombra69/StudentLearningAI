@@ -20,6 +20,13 @@
   text-decoration: none;
 }
 
+button.row {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .row:hover {
   border-color: var(--primary);
   background: var(--hover);

@@ -5,6 +5,7 @@ import type { TaughtCourse } from "@/lib/api";
 import { plural } from "@/lib/dates";
 import { useSession } from "@/lib/session";
 import Courses from "./courses";
+import MarksDownload from "./marks-download";
 
 /** One line for each kind of work, with what still waits for the teacher. */
 function lines(course: TaughtCourse) {
@@ -56,6 +57,7 @@ export default function Teaching() {
           {lines(course).map((line) => (
             <Row key={line.href} href={line.href} name={line.name} about={line.about.filter(Boolean).join(" · ")} />
           ))}
+          <MarksDownload course={course} />
         </Rows>
       )}
     </Courses>

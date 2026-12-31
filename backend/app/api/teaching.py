@@ -8,7 +8,7 @@ from app.core.identity import Faculty, Person, Student
 from app.schemas import (AssignmentInput, AssignmentUpload, AttendanceDay, AttendanceSave, CourseName,
                          Deadline, ExamRegister, Grade, HandInRegister, HandInsSave, MarksSave, MyCourse, Publish,
                          RecordId, SharedStudy, TaughtCourse)
-from app.services import hand_ins, teaching
+from app.services import hand_ins, marks_file, teaching
 
 router = APIRouter(tags=["Teaching"])
 
@@ -58,6 +58,14 @@ def list_courses(faculty: Faculty):
 @router.get("/teaching/courses/{course_id}", response_model=TaughtCourse)
 def read_course(faculty: Faculty, course_id: RecordId):
     return teaching.course(faculty["id"], course_id)
+
+
+@router.get("/teaching/courses/{course_id}/marks-file", response_class=Response)
+def read_marks_file(faculty: Faculty, course_id: RecordId):
+    """An Excel file with all marks and the attendance, also what is not published."""
+    return Response(marks_file.make(faculty["id"], course_id),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": "attachment"})
 
 
 @router.get("/teaching/courses/{course_id}/practice", response_model=list[SharedStudy])

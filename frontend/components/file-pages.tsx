@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Annotation, HandInFile } from "@/lib/api";
 import { openDocument, type Opened, type Sheet } from "@/lib/documents";
+import { saveFile } from "@/lib/download";
 import { explain, useSession } from "@/lib/session";
 import styles from "./file-pages.module.css";
 import ui from "./ui.module.css";
@@ -136,21 +137,12 @@ export default function FilePages({ file, marks, onAdd, onRemove }: Props) {
     };
   }, [id, kind, request]);
 
-  function download() {
-    const url = URL.createObjectURL(data!);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = file.name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }
-
   return (
     <section className={styles.file} aria-label={file.name}>
       <div className={styles.name}>
         <strong>{file.name}</strong>
         {data && (
-          <button type="button" className={ui.link} onClick={download}>
+          <button type="button" className={ui.link} onClick={() => saveFile(data, file.name)}>
             Download
           </button>
         )}

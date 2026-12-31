@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { HandInFile } from "@/lib/api";
+import { saveFile } from "@/lib/download";
 import { explain, useSession } from "@/lib/session";
 import styles from "./hand-in-files.module.css";
 import ui from "./ui.module.css";
@@ -59,12 +60,7 @@ export default function HandInFiles({ files, label, from = "hand-in-files" }: Pr
     setOpening(file.id);
     setError("");
     try {
-      const url = URL.createObjectURL(await request<Blob>(`/${from}/${file.id}`));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveFile(await request<Blob>(`/${from}/${file.id}`), file.name);
     } catch (problem) {
       setError(explain(problem));
     }
