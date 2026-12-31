@@ -7,13 +7,11 @@ type Props = {
   path: string;
   button: ReactNode;
   buttonClass?: string;
-  /** An event on the window that opens the panel, at its first text field. */
-  openOn?: string;
   children: ReactNode;
 };
 
 /** A small panel under a button. Escape, a click elsewhere or another page closes it. */
-export default function Dropdown({ path, button, buttonClass, openOn, children }: Props) {
+export default function Dropdown({ path, button, buttonClass, children }: Props) {
   const box = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -23,18 +21,6 @@ export default function Dropdown({ path, button, buttonClass, openOn, children }
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, []);
-
-  useEffect(() => {
-    if (!openOn) return;
-    function open() {
-      if (!box.current) return;
-      box.current.open = true;
-      const field = box.current.querySelector<HTMLElement>('input[type="number"]');
-      (field ?? box.current.querySelector("summary"))?.focus();
-    }
-    window.addEventListener(openOn, open);
-    return () => window.removeEventListener(openOn, open);
-  }, [openOn]);
 
   const shownOn = useRef(path);
   useEffect(() => {

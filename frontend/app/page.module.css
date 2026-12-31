@@ -38,12 +38,6 @@
   color: var(--muted);
 }
 
-.status {
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--primary);
-  border-radius: 14px;
-  background: var(--surface);
-}
 
 .heading {
   margin: 3rem 0 1rem;

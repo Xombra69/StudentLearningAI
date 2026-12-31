@@ -196,7 +196,7 @@ export default function TakeQuiz({ id }: { id: string }) {
           {data.questions.length < data.asked && (
             <p className={ui.small}>
               Only {plural(data.questions.length, "new question")} could be made from your notes on this
-              topic. Add more material to your <Link href="/library">library</Link> for more.
+              topic. Add more material to your <Link href="/notes">subjects</Link> for more.
             </p>
           )}
           <Questions

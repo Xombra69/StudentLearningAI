@@ -6,7 +6,7 @@ import ui from "@/components/ui.module.css";
 import type { MyCourse, Subject, SubjectDetail } from "@/lib/api";
 import { explain, useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
-import styles from "./subjects.module.css";
+import styles from "./notes-page.module.css";
 
 type Props = { subject: Subject; onChange: (subject: Subject) => void };
 
@@ -51,8 +51,8 @@ export default function ShareForm({ subject, onChange }: Props) {
     <form onSubmit={save} className={styles.form}>
       <p>
         If you choose a course, its faculty see your practice quiz results in this subject by topic,
-        including earlier ones, and for the last 7 days how long you studied it, your quizzes and the
-        planned sessions you missed. This can help them help you.
+        including earlier ones, and how many quizzes you took in the last 7 days. This can help them
+        help you.
       </p>
       <p>
         They do not see your files, notes, chat, or the questions and answers of your quizzes. You can

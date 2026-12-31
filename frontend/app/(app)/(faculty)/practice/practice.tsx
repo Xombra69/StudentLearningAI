@@ -13,15 +13,6 @@ const LEVEL_COLOR = { Weak: ui.bad, Developing: "", Strong: ui.good };
 
 const quizzes = (count: number) => `${count} ${count === 1 ? "quiz" : "quizzes"}`;
 
-function week(student: SharedStudy) {
-  const parts = [
-    student.minutes > 0 && `${plural(student.minutes, "minute")} on ${plural(student.days, "day")}`,
-    student.quizzes > 0 && quizzes(student.quizzes),
-    student.missed > 0 && `${plural(student.missed, "planned session")} missed`,
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "No study recorded";
-}
-
 function Students({ courseId, enrolled }: { courseId: number; enrolled: number }) {
   const { data, error, reload } = useLoad<SharedStudy[]>(`/teaching/courses/${courseId}/practice`);
   if (!data) {
@@ -39,7 +30,7 @@ function Students({ courseId, enrolled }: { courseId: number; enrolled: number }
             <div className={admin.who}>
               {student.name}
               {student.roll_number && <small>{student.roll_number}</small>}
-              <small>Last 7 days: {week(student)}</small>
+              <small>{quizzes(student.quizzes)} in the last 7 days</small>
             </div>
             {student.topics.length === 0 ? (
               <p className={ui.small}>No practice quizzes yet.</p>

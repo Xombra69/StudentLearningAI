@@ -26,10 +26,10 @@ function Download({ title, content }: { title: string; content: string }) {
   );
 }
 
-type DraftProps = { draft: NotesDraft; onSaved: (note: Note) => void; onDiscard: () => void };
+type DraftProps = { draft: NotesDraft; subjectId: number; onSaved: (note: Note) => void; onDiscard: () => void };
 
 /** Notes that were just written. They are only kept if the student saves them. */
-export function DraftNote({ draft, onSaved, onDiscard }: DraftProps) {
+export function DraftNote({ draft, subjectId, onSaved, onDiscard }: DraftProps) {
   const { request } = useSession();
   const [marks, setMarks] = useState<Highlight[]>([]);
   const [busy, setBusy] = useState(false);
@@ -44,6 +44,7 @@ export function DraftNote({ draft, onSaved, onDiscard }: DraftProps) {
       saved.current ??= await request<Note>("/notes", "POST", {
         title: draft.title,
         content: draft.content,
+        subject_id: subjectId,
       });
       if (marks.length > 0) {
         await request(`/notes/${saved.current.id}/highlights`, "PUT", { highlights: marks });

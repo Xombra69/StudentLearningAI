@@ -1,8 +1,6 @@
 const SHAPES = {
   today: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4",
   subjects: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
-  library: "M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1L23 19l-3.5 1z",
-  planner: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2",
   study: "M12 4 2 9l10 5 10-5zM6 11.5V17c0 1.5 3 3 6 3s6-1.5 6-3v-5.5M22 9v6",
   notes: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4M13 20h7",
   chat: "M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5",

@@ -55,7 +55,6 @@ function Study({ study, smallest }: { study: Info["study"]; smallest: number }) 
           <Stats
             items={[
               { name: "Students who studied", value: study.students },
-              { name: "Hours of finished sessions", value: Math.round(study.minutes / 6) / 10 },
               { name: "Practice quizzes", value: study.quizzes },
             ]}
           />

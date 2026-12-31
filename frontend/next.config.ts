@@ -34,8 +34,15 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  // The profile used to be a page
-  redirects: async () => [{ source: "/profile", destination: "/home", permanent: false }],
+  // These used to be pages. Old bookmarks and notifications still point to them
+  redirects: async () =>
+    [
+      ["/profile", "/home"],
+      ["/planner", "/today"],
+      ["/study", "/today"],
+      ["/subjects", "/notes"],
+      ["/library", "/notes"],
+    ].map(([source, destination]) => ({ source, destination, permanent: false })),
 };
 
 export default nextConfig;

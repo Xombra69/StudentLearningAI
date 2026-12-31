@@ -136,7 +136,7 @@ function Overview({ topic, subjectId }: { topic: string; subjectId: number | nul
     <>
       <h1 className={ui.title}>Quiz</h1>
       <p className={ui.lead}>
-        Practice questions are written only from your <Link href="/library">library</Link>, and ones you
+        Practice questions are written only from your <Link href="/notes">subjects</Link>, and ones you
         have already had on a topic are not repeated.
       </p>
       {subjects.data && unfinished.data && history.data && files.data && courses.data ? (

@@ -408,11 +408,13 @@ def complete_session(student_id, session_id, now=None):
 
 # ---- Notes and chat ----
 
-NOTE = "SELECT id, student_id, title, content, created_at FROM app.notes WHERE student_id = %s"
+NOTE = ("SELECT id, student_id, subject_id, title, content, created_at FROM app.notes "
+        "WHERE student_id = %s")
 
 
-def save_note(student_id, title, content):
-    return _add(student_id, "notes", student_id=student_id, title=title, content=content)
+def save_note(student_id, title, content, subject_id=None):
+    return _add(student_id, "notes", student_id=student_id, title=title, content=content,
+                subject_id=subject_id)
 
 
 def get_notes(student_id):

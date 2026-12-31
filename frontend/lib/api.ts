@@ -67,27 +67,7 @@ export type Job<Result> = {
   result: Result | null;
 };
 
-export type Today = {
-  studied: number;
-  limit: number;
-  reached: boolean;
-  due_soon: number;
-  quizzes: number;
-  average: number | null;
-  reminders: string[];
-};
-
-export type NextActivity = {
-  action: "Practice" | "Revision" | "Explanation" | "Progression";
-  topic: string | null;
-  reason: string;
-  subject: string | null;
-  break_notice: string | null;
-  log: string[];
-  answer: string | null;
-  quiz_id: string | null;
-  mistakes: { question: string; correct_answer: string }[];
-};
+export type Today = { quizzes: number; average: number | null };
 
 export type Subject = {
   id: number;
@@ -117,41 +97,12 @@ export type SubjectDetail = Subject & {
   }[];
 };
 
-export type PlanResult = {
-  messages: { kind: "success" | "info" | "warning"; text: string }[];
-};
-
 export type Profile = {
   id: number;
   name: string;
   course: string;
   avatar: string;
-  daily_limit: number;
 };
-
-export type Task = {
-  id: number;
-  title: string;
-  subject_id: number | null;
-  deadline: string;
-  due: { state: "overdue" | "today" | "soon" | "later"; days: number };
-  minutes: number;
-  remaining: number;
-};
-
-export type StudySession = {
-  id: number;
-  task_id: number;
-  title: string;
-  topic: string | null;
-  study_topic: string;
-  subject_id: number | null;
-  start_time: string;
-  minutes: number;
-  state: "done" | "missed" | "planned";
-};
-
-export type Schedule = { unscheduled: { title: string; minutes: number }[] };
 
 export type Quiz = {
   id: string;
@@ -191,7 +142,7 @@ export type QuizResult = {
   taken_at: string;
 };
 
-export type NoteSummary = { id: number; title: string; created_at: string };
+export type NoteSummary = { id: number; subject_id?: number | null; title: string; created_at: string };
 
 export type Highlight = {
   start: number;
@@ -218,20 +169,6 @@ export type Progress = {
   }[];
   recurring: string[];
   revise: string[];
-  sessions_total: number;
-  sessions_done: number;
-  plan: {
-    id: number;
-    title: string;
-    deadline: string;
-    due?: Task["due"]; // see questions_asked
-    finished: boolean;
-    minutes: number;
-    done_minutes: number;
-    fraction: number;
-    sessions_done: number;
-    sessions: StudySession[];
-  }[];
 };
 
 export type Advice = {
@@ -372,9 +309,6 @@ export type SharedStudy = {
   id: number;
   name: string;
   roll_number: string | null;
-  minutes: number;
-  days: number;
-  missed: number;
   quizzes: number;
   topics: { topic: string; percent: number; level: "Weak" | "Developing" | "Strong"; quizzes: number }[];
 };

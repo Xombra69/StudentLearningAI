@@ -10,7 +10,7 @@ export function quizLink(topic: string | null, subjectId: number | null = null) 
   return link("/quiz", topic, subjectId);
 }
 
-/** The Notes page with the topic and subject already filled in. */
-export function notesLink(topic: string, subjectId: number | null = null) {
+/** A subject's page, ready to study the topic. */
+export function notesLink(topic: string, subjectId: number) {
   return link("/notes", topic, subjectId);
 }

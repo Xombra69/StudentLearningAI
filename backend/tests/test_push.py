@@ -135,19 +135,11 @@ def study(student, start, status="planned"):
          (task, f"{DAY}T{start}+05:30", status, student))
 
 
-def test_study_sessions(as_, people, phone):  # noqa: F811
-    for start in ("10:00", "10:30", "11:00", "14:00"):
-        study(people["Student"], start)
-    study(people["Student"], "20:00", "done")
-    assert remind(DAY + "T09:50+05:30") == []                   # no device
+def test_planned_sessions_send_nothing(as_, people, phone):  # noqa: F811
+    """The Planner page is gone, so nobody could change or finish them."""
     device(as_)
-    expected = [("Student", "Study session at 10:00", "")]
-    assert remind(DAY + "T09:50+05:30") == expected
-    assert news(as_)["unread"] == 0                             # the website has its own reminder
-    assert push.send_waiting() == 1
-    assert remind(DAY + "T09:40+05:30") == remind(DAY + "T10:20+05:30") == []
-    assert remind(DAY + "T13:45+05:30") == [("Student", "Study session at 14:00", "")]
-    assert remind(DAY + "T19:50+05:30") == []
+    study(people["Student"], "10:00")
+    assert remind(DAY + "T09:50+05:30") == []
 
 
 def test_what_is_due_tomorrow(as_, people, course, exam, phone):  # noqa: F811
@@ -167,8 +159,11 @@ def test_what_is_due_tomorrow(as_, people, course, exam, phone):  # noqa: F811
     assert remind(EVENING) == [
         ("Second", "Assignment due tomorrow: Essay", "CS101 · due 11 Jan, 00:30"),
         ("Second", "Exam tomorrow: Mid 1", "CS101"),
-        ("Student", "2 tasks are due tomorrow", ""), ("Student", "Exam tomorrow: DBMS", ""),
+        ("Student", "Exam tomorrow: DBMS", ""),
         ("Student", "Exam tomorrow: Mid 1", "CS101")]
+    links = {r["title"]: r["link"] for r in root("SELECT title, link FROM app.notifications")}
+    subject = root("SELECT id FROM app.study_subjects")[0]["id"]
+    assert links["Exam tomorrow: DBMS"] == f"/notes?subject={subject}"
     for quiet in ("T16:59+05:30", "T22:00+05:30"):
         assert remind(DAY + quiet) == []
 

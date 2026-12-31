@@ -77,7 +77,9 @@ def list_notes(student: Student):
 
 @router.post("/notes", response_model=Note, status_code=201, tags=["Notes"])
 def save_note(student: Student, note: NoteCreate):
-    return find_note(student, material.save_notes(student["id"], note.title, note.content))
+    check_subject(student, note.subject_id)
+    return find_note(student, material.save_notes(student["id"], note.title, note.content,
+                                                  note.subject_id))
 
 
 @router.get("/notes/{note_id}", response_model=Note, tags=["Notes"])

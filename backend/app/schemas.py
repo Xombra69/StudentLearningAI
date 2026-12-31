@@ -101,6 +101,7 @@ class NotesRequest(Request):
 class NoteCreate(Request):
     title: Title
     content: str = Field(min_length=1, max_length=200_000)
+    subject_id: RecordId | None = None
 
 
 class Highlight(Request):
@@ -428,6 +429,7 @@ class Advice(BaseModel):
 
 class NoteSummary(BaseModel):
     id: int
+    subject_id: int | None      # empty for notes from before 2026-12-31, or a deleted subject
     title: str
     created_at: str = Field(description="UTC")
 

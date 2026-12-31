@@ -132,7 +132,7 @@ After losing everything: make a new Supabase project, put its addresses and key 
 ## Push messages
 
 A thread beside the API sends new notifications to students who turned messages on, through
-Firebase. Reminders that depend on the time (a study session, or what is due tomorrow) are made by
+Firebase. Reminders that depend on the time (exams and assignments due tomorrow) are made by
 the database itself. On Supabase, turn that on once, after `alembic upgrade head`:
 
 ```

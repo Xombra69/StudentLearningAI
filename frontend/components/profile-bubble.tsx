@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode, type SyntheticEvent } from "react";
+import { useState, type ReactNode } from "react";
 import type { Account, Profile } from "@/lib/api";
 import { AVATARS } from "@/lib/avatars";
 import { explain, leave, useSession } from "@/lib/session";
@@ -11,25 +11,17 @@ import { Problem } from "./ui";
 import ui from "./ui.module.css";
 import styles from "./profile-bubble.module.css";
 
-const LEAST = 25; // minutes
-const MOST = 240;
-const OPEN = "open-profile";
 const ROLES = { student: "Student", faculty: "Faculty", admin: "Administrator" };
 const THEMES: [Theme, string][] = [
   ["dark", "Dark"],
   ["light", "Light"],
 ];
 
-/** Opens the bubble from anywhere on the page. */
-export const openProfile = () => window.dispatchEvent(new Event(OPEN));
-
 function StudentSettings({ me, onSaved }: { me: Profile; onSaved: (me: Profile) => void }) {
   const { request } = useSession();
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ ok: true, text: "" });
 
   async function save(change: Partial<Profile>) {
-    setBusy(true);
     setMessage({ ok: true, text: "" });
     try {
       onSaved(await request<Profile>("/me", "PATCH", change));
@@ -38,12 +30,6 @@ function StudentSettings({ me, onSaved }: { me: Profile; onSaved: (me: Profile) 
       onSaved(me);
       setMessage({ ok: false, text: explain(problem) });
     }
-    setBusy(false);
-  }
-
-  function saveLimit(event: SyntheticEvent<HTMLFormElement>) {
-    event.preventDefault();
-    save({ daily_limit: Number(new FormData(event.currentTarget).get("limit")) });
   }
 
   return (
@@ -66,26 +52,6 @@ function StudentSettings({ me, onSaved }: { me: Profile; onSaved: (me: Profile) 
           </label>
         ))}
       </fieldset>
-      <form onSubmit={saveLimit} className={styles.limit}>
-        <label className={ui.field}>
-          Daily study limit, in minutes
-          <input
-            name="limit"
-            type="number"
-            min={LEAST}
-            max={MOST}
-            required
-            defaultValue={Math.min(MOST, Math.max(LEAST, me.daily_limit))}
-          />
-        </label>
-        <button type="submit" disabled={busy} className={ui.button}>
-          Save
-        </button>
-      </form>
-      <p className={styles.hint}>
-        Between {LEAST} and {MOST}. You get a reminder to take a break when you reach it. It never
-        stops you from studying.
-      </p>
       <p role={message.ok ? "status" : "alert"} className={message.ok ? ui.success : ui.problem}>
         {message.text}
       </p>
@@ -112,7 +78,6 @@ function Bubble({
   return (
     <Dropdown
       path={path}
-      openOn={OPEN}
       buttonClass={styles.button}
       button={
         <>

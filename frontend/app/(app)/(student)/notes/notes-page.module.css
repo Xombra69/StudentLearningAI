@@ -63,3 +63,123 @@
 .list a {
   min-width: 0;
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: center;
+}
+
+.back {
+  margin-bottom: 1rem;
+  font-size: 1rem;
+}
+
+.back a {
+  color: var(--text);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 1rem;
+  list-style: none;
+}
+
+/* Square, but a long name may make it taller */
+.tile {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100%;
+  aspect-ratio: 1;
+  padding: 1.1rem;
+  border-radius: 18px;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.subject {
+  justify-content: space-between;
+  gap: 0.75rem;
+  text-decoration: none;
+}
+
+.subject strong {
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.subject > span {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.exam {
+  display: block;
+  font-weight: 600;
+}
+
+.add {
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--field);
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+}
+
+.add:hover {
+  background: var(--hover);
+}
+
+.plus {
+  font-size: 2.25rem;
+  line-height: 1.2;
+}
+
+.adding {
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.addButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  font-size: 1rem;
+}
+
+.banner {
+  padding: 1.5rem;
+  border-radius: 18px;
+}
+
+/* Pastel in dark and light mode, always with the same dark text */
+.colour0, .colour1, .colour2, .colour3, .colour4, .colour5, .colour6, .colour7 {
+  color: #22243a;
+}
+
+.colour0 { background: #ffd6d9; }
+.colour1 { background: #cfe5ff; }
+.colour2 { background: #d3f2d8; }
+.colour3 { background: #ffe9b8; }
+.colour4 { background: #e3d8ff; }
+.colour5 { background: #c9f0ee; }
+.colour6 { background: #ffdcc2; }
+.colour7 { background: #f7d3ee; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .subject {
+    transition: transform 0.15s;
+  }
+
+  .subject:hover {
+    transform: translateY(-3px);
+  }
+}

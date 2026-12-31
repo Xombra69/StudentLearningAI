@@ -37,7 +37,12 @@
 }
 
 .files > li {
-  padding: 0.9rem 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -46,13 +51,27 @@
 }
 
 .name {
+  min-width: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.name small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+/* Open, it needs the whole row */
+.actions[open] {
+  flex-basis: 100%;
 }
 
 .actions summary {
   width: fit-content;
   min-height: 2rem;
+  color: var(--muted);
   font-size: 1rem;
   cursor: pointer;
 }

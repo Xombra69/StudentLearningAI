@@ -6,8 +6,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { leave, SessionProvider, useAccount } from "@/lib/session";
 import Icon, { type IconName } from "./icon";
 import Logo from "./logo";
+import Notifications from "./notifications";
 import ProfileBubble from "./profile-bubble";
-import Reminders from "./reminders";
 import { Problem } from "./ui";
 import ui from "./ui.module.css";
 import styles from "./session.module.css";
@@ -20,10 +20,6 @@ const ANNOUNCEMENTS: Page = { href: "/announcements", icon: "announcements", nam
 
 const STUDENT_PAGES: Page[] = [
   { href: "/today", icon: "today", name: "Today" },
-  { href: "/subjects", icon: "subjects", name: "Subjects" },
-  { href: "/library", icon: "library", name: "Library" },
-  { href: "/planner", icon: "planner", name: "Planner" },
-  { href: "/study", icon: "study", name: "Study" },
   { href: "/notes", icon: "notes", name: "Notes" },
   { href: "/chat", icon: "chat", name: "Chat" },
   { href: "/quiz", icon: "quiz", name: "Quiz" },
@@ -141,7 +137,7 @@ export default function Session({ children }: { children: ReactNode }) {
           <div className={styles.right}>
             {account ? (
               <SessionProvider account={account}>
-                {account.role === "student" && <Reminders path={path} />}
+                {account.role === "student" && <Notifications path={path} />}
                 <ProfileBubble path={path} />
               </SessionProvider>
             ) : (

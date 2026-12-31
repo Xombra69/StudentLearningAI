@@ -46,5 +46,5 @@ def saved_notes_on(student_id, topic):
     return next((n for n in db.get_notes(student_id) if n["title"].casefold() == title), None)
 
 
-def save_notes(student_id, title, content):
-    return db.save_note(student_id, title[:TITLE_LENGTH], content)
+def save_notes(student_id, title, content, subject_id=None):
+    return db.save_note(student_id, title[:TITLE_LENGTH], content, subject_id)

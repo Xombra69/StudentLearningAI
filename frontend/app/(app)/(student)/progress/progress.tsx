@@ -8,7 +8,6 @@ import type { Advice, Progress as ProgressInfo, Subject } from "@/lib/api";
 import { fromUtc } from "@/lib/dates";
 import { notesLink, quizLink } from "@/lib/links";
 import { useLoad } from "@/lib/use-load";
-import Plan from "./plan";
 import styles from "./progress.module.css";
 
 const COLOURS = { Weak: ui.bad, Developing: "", Strong: ui.good };
@@ -32,7 +31,7 @@ function NextStep({ subjectId }: { subjectId: number | null }) {
           <p>{data.reason}</p>
           {data.source && <p className={ui.small}>Closest study material: {data.source}</p>}
           <p className={styles.links}>
-            {data.topic && (
+            {data.topic && subjectId && (
               <Link href={notesLink(data.topic, subjectId)}>Write notes on this topic</Link>
             )}
             <Link href={quizLink(data.topic, subjectId)}>
@@ -126,7 +125,6 @@ function Results({ subjectId }: { subjectId: number | null }) {
           )}
         </section>
       )}
-      {data.plan.length > 0 && <Plan progress={data} />}
     </>
   );
 }
@@ -140,7 +138,7 @@ export default function Progress() {
   return (
     <>
       <h1 className={ui.title}>My progress</h1>
-      <p className={ui.lead}>How you are doing in each topic and in your study plan.</p>
+      <p className={ui.lead}>How you are doing in each topic.</p>
       {data ? (
         <>
           {data.length > 0 && (

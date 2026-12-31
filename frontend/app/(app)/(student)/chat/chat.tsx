@@ -103,7 +103,7 @@ export default function Chat() {
     <>
       <h1 className={ui.title}>Ask your notes</h1>
       <p className={ui.lead}>
-        Answers come only from the material in your <Link href="/library">library</Link>. Each
+        Answers come only from the material in your <Link href="/notes">subjects</Link>. Each
         question is answered on its own, so include what it is about.
       </p>
       <ol ref={list} role="log" aria-label="Conversation" className={styles.list}>
@@ -125,7 +125,7 @@ export default function Chat() {
 
       {files.data.length === 0 ? (
         <p className={ui.card}>
-          Add study material to your <Link href="/library">library</Link> first.
+          Add study material to a <Link href="/notes">subject</Link> first.
         </p>
       ) : (
         <form

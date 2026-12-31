@@ -298,3 +298,15 @@ def test_an_unreachable_database_is_reported(api, monkeypatch):
 
     monkeypatch.setattr(db, "get_notes", fail)
     assert "not available" in ok(api.get("/notes"), 503)["detail"]
+
+
+def test_saved_notes_remember_their_subject(api):
+    subject = ok(api.post("/subjects", json={"name": "Graphs"}), 201)["id"]
+    note = {"title": "Nodes", "content": "Text"}
+    assert ok(api.post("/notes", json=note), 201)["subject_id"] is None
+    saved = ok(api.post("/notes", json={**note, "subject_id": subject}), 201)
+    assert saved["subject_id"] == subject
+    ok(api.post("/notes", json={**note, "subject_id": subject + 1000}), 404)
+    assert [n["subject_id"] for n in ok(api.get("/notes"))] == [subject, None]
+    assert api.delete(f"/subjects/{subject}").status_code == 204
+    assert [n["subject_id"] for n in ok(api.get("/notes"))] == [None, None]     # kept

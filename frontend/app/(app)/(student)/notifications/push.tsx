@@ -50,7 +50,7 @@ export default function Push() {
     <section className={ui.card} aria-label="Messages on this device">
       <h2>Messages on this device</h2>
       <p className={ui.small}>
-        Get a message for new work and results, before a study session, and the evening before an
+        Get a message for new work and results, and the evening before an
         exam or deadline, also when this site is closed. Messages never contain marks.
       </p>
       {state === null ? (
