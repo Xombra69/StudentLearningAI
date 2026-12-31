@@ -11,6 +11,7 @@ import { explain, useSession } from "@/lib/session";
 import { quizLink } from "@/lib/links";
 import { useLoad } from "@/lib/use-load";
 import PlanForm from "./plan-form";
+import ShareForm from "./share-form";
 import styles from "./subjects.module.css";
 
 function ExamBadge({ exam }: { exam: Subject["exam"] }) {
@@ -154,6 +155,9 @@ export default function SubjectCard({ subject, files, onChange }: Props) {
       </Section>
       <Section title="Name and exam date">
         <Details subject={subject} onChange={onChange} />
+      </Section>
+      <Section title={subject.course ? `Shared with the faculty of ${subject.course}` : "Share practice results"}>
+        <ShareForm subject={subject} onChange={onChange} />
       </Section>
     </section>
   );

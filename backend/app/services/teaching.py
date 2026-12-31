@@ -4,6 +4,7 @@ The database makes sure that faculty only reach the courses they teach, and that
 only see their own published results."""
 from psycopg.errors import CheckViolation, ForeignKeyViolation
 
+from app.agents import performance_agent
 from app.core.errors import NotFound, RuleError
 from app.database import db
 
@@ -102,6 +103,27 @@ def support(conn, course_id=None):
         checked.append({"course_id": row["course_id"], "id": row["id"], "name": row["name"],
                         "roll_number": row["roll_number"], "reasons": reasons})
     return checked
+
+
+# ---- Practice that students chose to share ----
+
+def shared_practice(faculty_id, course_id):
+    with db.get_connection(faculty_id) as conn:
+        _one(conn, "Course", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
+        students = _rows(conn, """
+            SELECT u.id, u.name, p.roll_number, s.minutes, s.days, s.missed, s.quizzes
+            FROM app.shared_study(%s) s JOIN app.users u ON u.id = s.student_id
+            LEFT JOIN app.student_profiles p ON p.user_id = u.id
+            ORDER BY p.roll_number NULLS LAST, lower(u.name), u.id""", (course_id,))
+        topics = {}
+        for row in conn.execute("SELECT * FROM app.shared_topics(%s)", (course_id,)):
+            percent = round(100 * row["correct"] / row["total"])
+            topics.setdefault(row["student_id"], []).append(
+                {"topic": row["topic"], "percent": percent, "quizzes": row["quizzes"],
+                 "level": performance_agent.level(percent)})
+    return [{**s, "topics": sorted(topics.get(s["id"], []),
+                                   key=lambda t: (t["percent"], t["topic"].casefold()))}
+            for s in students]
 
 
 # ---- Exam marks ----

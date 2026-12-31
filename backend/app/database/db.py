@@ -222,7 +222,8 @@ def set_daily_limit(student_id, minutes):
 
 # ---- Subjects ----
 
-SUBJECT = "SELECT id, student_id, name, exam_date FROM app.study_subjects WHERE student_id = %s"
+SUBJECT = ("SELECT id, student_id, name, exam_date, course_id, (SELECT c.code FROM app.courses c "
+           "WHERE c.id = course_id) AS course FROM app.study_subjects WHERE student_id = %s")
 
 
 def add_subject(student_id, name):
@@ -246,6 +247,12 @@ def set_exam_date(student_id, subject_id, exam_date):
     """exam_date is 'YYYY-MM-DD', or None to clear it."""
     return _change(student_id, "UPDATE app.study_subjects SET exam_date = %s "
                    "WHERE id = %s AND student_id = %s", (exam_date, subject_id, student_id)) > 0
+
+
+def set_course(student_id, subject_id, course_id):
+    """Share the subject's practice results with a course, or with nobody if it is None."""
+    return _change(student_id, "UPDATE app.study_subjects SET course_id = %s "
+                   "WHERE id = %s AND student_id = %s", (course_id, subject_id, student_id)) > 0
 
 
 def delete_subject(student_id, subject_id):

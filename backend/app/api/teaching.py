@@ -3,7 +3,7 @@ from fastapi import APIRouter
 
 from app.core.identity import Faculty, Student
 from app.schemas import (AssignmentInput, CourseName, ExamRegister, HandInRegister, HandInsSave,
-                         MarksSave, MyCourse, Publish, RecordId, TaughtCourse)
+                         MarksSave, MyCourse, Publish, RecordId, SharedStudy, TaughtCourse)
 from app.services import teaching
 
 router = APIRouter(tags=["Teaching"])
@@ -23,6 +23,12 @@ def list_courses(faculty: Faculty):
 @router.get("/teaching/courses/{course_id}", response_model=TaughtCourse)
 def read_course(faculty: Faculty, course_id: RecordId):
     return teaching.course(faculty["id"], course_id)
+
+
+@router.get("/teaching/courses/{course_id}/practice", response_model=list[SharedStudy])
+def read_practice(faculty: Faculty, course_id: RecordId):
+    """Only students who chose to share a subject with this course."""
+    return teaching.shared_practice(faculty["id"], course_id)
 
 
 @router.get("/teaching/exams/{exam_id}/marks", response_model=ExamRegister)

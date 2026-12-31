@@ -1,5 +1,7 @@
 from datetime import date
 
+from psycopg.errors import ForeignKeyViolation
+
 from app.core.errors import RuleError
 from app.database import db
 from app.utils import clock
@@ -28,6 +30,14 @@ def rename(student_id, subject_id, name):
     if not name or _is_taken(student_id, name, except_id=subject_id):
         raise RuleError("Choose a name you are not already using.")
     db.rename_subject(student_id, subject_id, name)
+
+
+def share(student_id, subject_id, course_id):
+    """Let the faculty of a course see the subject's practice results. None stops it."""
+    try:
+        db.set_course(student_id, subject_id, course_id)
+    except ForeignKeyViolation:
+        raise RuleError("You are not in this course. Open the page again.") from None
 
 
 def exam_status(exam_date, today=None):

@@ -146,3 +146,21 @@ def test_devices_and_messages_are_protected(acting, w):
     for sql in ("SELECT app.make_reminders()", "SELECT * FROM app.waiting_pushes",
                 "UPDATE app.notifications SET pushed_at = NULL"):
         refused(acting, w.s1, errors.InsufficientPrivilege, sql)
+
+
+def test_shared_practice_is_only_for_the_faculty_of_that_course(acting, root, w):
+    for function in ("shared_study", "shared_topics"):
+        sql = f"SELECT student_id FROM app.{function}(%s)"
+        with acting(w.teacher) as q:
+            assert [r["student_id"] for r in q(sql, (w.c1,))] == [w.s1]
+            assert q(sql, (w.c2,)).fetchall() == []
+        for who in OTHERS + ["s1"]:
+            if who != "teacher":
+                with acting(getattr(w, who)) as q:
+                    assert q(sql, (w.c1,)).fetchall() == [], who
+        with acting(None) as q:
+            assert q(sql, (w.c1,)).fetchall() == []
+    root("UPDATE app.study_subjects SET course_id = NULL WHERE id = %s", (w.subject,))
+    with acting(w.teacher) as q:
+        assert q("SELECT * FROM app.shared_study(%s)", (w.c1,)).fetchall() == []
+        assert q("SELECT * FROM app.shared_topics(%s)", (w.c1,)).fetchall() == []

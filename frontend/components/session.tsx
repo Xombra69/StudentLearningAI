@@ -38,6 +38,7 @@ const FACULTY_PAGES: Page[] = [
   { href: "/assignments", icon: "notes", name: "Assignments" },
   { href: "/class-quizzes", icon: "quiz", name: "Class quizzes" },
   { href: "/support", icon: "people", name: "Student support" },
+  { href: "/practice", icon: "progress", name: "Shared practice" },
   ANNOUNCEMENTS,
 ];
 

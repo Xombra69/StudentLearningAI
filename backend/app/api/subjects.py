@@ -54,6 +54,8 @@ def change_subject(student: Student, subject_id: RecordId, change: SubjectUpdate
         if "exam_date" in change.model_fields_set:
             db.set_exam_date(student["id"], subject_id,
                              change.exam_date.isoformat() if change.exam_date else None)
+        if "course_id" in change.model_fields_set:
+            subjects.share(student["id"], subject_id, change.course_id)
     return describe(student, find(student, subject_id))
 
 

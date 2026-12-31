@@ -40,6 +40,7 @@ function lines(course: TaughtCourse) {
       name: "Student support",
       about: [course.support.length ? `${plural(course.support.length, "student")} may need support` : "Nobody is listed now"],
     },
+    { href: "/practice", name: "Shared practice", about: ["From students who chose to share it"] },
   ];
 }
 

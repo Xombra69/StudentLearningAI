@@ -48,9 +48,11 @@ class SubjectCreate(Request):
 
 
 class SubjectUpdate(Request):
-    """Leave a field out to keep it. Send exam_date as null to clear it."""
+    """Leave a field out to keep it. Send exam_date as null to clear it. course_id shares the
+    practice results with the faculty of that course, and null stops sharing."""
     name: Name | None = None
     exam_date: date | None = None
+    course_id: RecordId | None = None
 
 
 class PlanCreate(Request):
@@ -520,6 +522,8 @@ class Exam(BaseModel):
 class Subject(BaseModel):
     id: int
     name: str
+    course_id: int | None
+    course: str | None      # the code of the course it is shared with
     exam_date: date | None
     exam: Exam
     topics_total: int
@@ -696,6 +700,25 @@ class SupportEntry(BaseModel):
     name: str
     roll_number: str | None
     reasons: list[str]
+
+
+class SharedTopic(BaseModel):
+    topic: str
+    percent: int
+    level: Literal["Weak", "Developing", "Strong"]
+    quizzes: int
+
+
+class SharedStudy(BaseModel):
+    """What one student shares with a course. The numbers are of the last 7 days."""
+    id: int
+    name: str
+    roll_number: str | None
+    minutes: int
+    days: int
+    missed: int
+    quizzes: int
+    topics: list[SharedTopic]       # of all time, weakest first
 
 
 class TaughtCourse(CourseName):

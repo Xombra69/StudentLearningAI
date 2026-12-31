@@ -104,6 +104,8 @@ export type Subject = {
   quiz_average: number | null;
   pending_tasks: number;
   next_session: string | null;
+  course_id?: number | null; // see questions_asked
+  course?: string | null; // the code of the course it is shared with
 };
 
 export type SubjectDetail = Subject & {
@@ -363,6 +365,18 @@ export type TaughtCourse = CourseName & {
   assignments: TaughtAssignment[];
   quizzes?: TaughtQuizSummary[]; // see questions_asked
   support: { id: number; name: string; roll_number: string | null; reasons: string[] }[];
+};
+
+/** What one student shares with a course. The numbers are of the last 7 days, the topics of all time. */
+export type SharedStudy = {
+  id: number;
+  name: string;
+  roll_number: string | null;
+  minutes: number;
+  days: number;
+  missed: number;
+  quizzes: number;
+  topics: { topic: string; percent: number; level: "Weak" | "Developing" | "Strong"; quizzes: number }[];
 };
 
 export type ClassQuizName = {

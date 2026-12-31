@@ -118,8 +118,12 @@ export default function Marks() {
         <h2>What your faculty can see</h2>
         <p>
           The faculty of a course can see your exam marks, absences, assignments and class quiz scores
-          in that course, and use them to notice who may need help. They cannot see your files, notes, chat, practice
-          quizzes or study plan.
+          in that course, and use them to notice who may need help. They cannot see your files, notes, chat or
+          study plan.
+        </p>
+        <p>
+          They see practice results and a short study summary only if you share a subject with their
+          course. You choose this for each subject on the <Link href="/subjects">Subjects</Link> page.
         </p>
       </section>
     </>
