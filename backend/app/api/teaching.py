@@ -2,12 +2,12 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, File, Response, UploadFile
+from fastapi import APIRouter, File, Form, Response, UploadFile
 
 from app.core.identity import Faculty, Person, Student
-from app.schemas import (AssignmentInput, AttendanceDay, AttendanceSave, CourseName, ExamRegister,
-                         HandInRegister, HandInsSave, MarksSave, MyCourse, Publish, RecordId,
-                         SharedStudy, TaughtCourse)
+from app.schemas import (AssignmentInput, AssignmentUpload, AttendanceDay, AttendanceSave, CourseName,
+                         ExamRegister, HandInRegister, HandInsSave, MarksSave, MyCourse, Publish,
+                         RecordId, SharedStudy, TaughtCourse)
 from app.services import hand_ins, teaching
 
 router = APIRouter(tags=["Teaching"])
@@ -23,17 +23,29 @@ def my_courses(student: Student):
 def hand_in(student: Student, assignment_id: RecordId, files: Annotated[list[UploadFile], File()]):
     """Up to 10 photos, PDF or Word files, together 25 MB. Until the deadline, sending again
     replaces them."""
-    # One byte more than allowed is enough to notice a file that is too large
-    sent = [(f.filename or "", f.file.read(hand_ins.MAX_FILE + 1))
-            for f in files[:hand_ins.MOST_FILES + 1]]
-    hand_ins.hand_in(student["id"], assignment_id, sent)
+    hand_ins.hand_in(student["id"], assignment_id, _read(files))
     return teaching.my_courses(student["id"])
+
+
+def _read(files):
+    # One byte more than allowed is enough to notice a file that is too large
+    return [(f.filename or "", f.file.read(hand_ins.MAX_FILE + 1))
+            for f in files[:hand_ins.MOST_FILES + 1]]
 
 
 @router.get("/hand-in-files/{file_id}", response_class=Response)
 def read_file(person: Person, file_id: str):
     """For the student who handed it in and the faculty of that course."""
-    record, data = hand_ins.read(person["id"], file_id)
+    return _answer(*hand_ins.read(person["id"], file_id))
+
+
+@router.get("/question-files/{file_id}", response_class=Response)
+def read_question_file(person: Person, file_id: str):
+    """For the students and the faculty of that course."""
+    return _answer(*hand_ins.read(person["id"], file_id, "assignment_files"))
+
+
+def _answer(record, data):
     return Response(data, media_type=hand_ins.TYPES[record["kind"]],
                     headers={"Content-Disposition": "attachment"})
 
@@ -91,6 +103,26 @@ def publish_marks(faculty: Faculty, exam_id: RecordId, sent: Publish):
              status_code=201)
 def add_assignment(faculty: Faculty, course_id: RecordId, new: AssignmentInput):
     return teaching.add_assignment(faculty["id"], course_id, **new.model_dump())
+
+
+@router.post("/teaching/courses/{course_id}/assignments/upload", response_model=TaughtCourse,
+             status_code=201)
+def upload_assignment(faculty: Faculty, course_id: RecordId,
+                      new: Annotated[AssignmentUpload, Form()]):
+    """The same with up to 10 question files, together 25 MB."""
+    details = new.model_dump(exclude={"files"})
+    return teaching.add_assignment(faculty["id"], course_id, **details, files=_read(new.files))
+
+
+@router.post("/teaching/assignments/{assignment_id}/files", response_model=TaughtCourse)
+def add_question_files(faculty: Faculty, assignment_id: RecordId,
+                       files: Annotated[list[UploadFile], File()]):
+    return teaching.add_question_files(faculty["id"], assignment_id, _read(files))
+
+
+@router.delete("/teaching/question-files/{file_id}", response_model=TaughtCourse)
+def delete_question_file(faculty: Faculty, file_id: str):
+    return teaching.delete_question_file(faculty["id"], file_id)
 
 
 @router.put("/teaching/assignments/{assignment_id}", response_model=TaughtCourse)

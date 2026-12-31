@@ -187,7 +187,8 @@ def test_google_keys_are_kept_and_renewed(monkeypatch):
 def test_each_role_only_reaches_its_own_requests(as_, server):
     paths = server.get("/openapi.json").json()["paths"]
     for path, methods in paths.items():
-        if path in ("/health", "/account") or path.startswith("/hand-in-files"):    # see test_hand_ins
+        if path in ("/health", "/account") or path.startswith(
+                ("/hand-in-files", "/question-files")):         # see test_hand_ins
             continue
         owner = {"admin": "Admin", "teaching": "Teacher"}.get(path.split("/")[1], "Student")
         blocked = {"Admin", "Teacher", "Student"} - {owner}

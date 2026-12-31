@@ -84,7 +84,7 @@ def test_nothing_after_the_deadline_or_from_outside(as_, essay):  # noqa: F811
 
 @pytest.mark.parametrize("files, message", [
     ([("a.jpg", b"<script>")], "not a photo"), ([("a.docx", b"PK not a zip")], "not a photo"),
-    ([("a.jpg", b"")], "not a photo"), ([("a.jpg", PHOTO)] * 11, "1 to 10"),
+    ([("a.jpg", b"")], "not a photo"), ([("a.jpg", PHOTO)] * 11, "1 to 10 files"),
     ([("a.jpg", PHOTO + bytes(10 * 1024 * 1024))], "larger than 10 MB"),
     ([("a.jpg", PHOTO + bytes(9 * 1024 * 1024))] * 3, "25 MB")])
 def test_wrong_files_are_refused(as_, essay, files, message):  # noqa: F811
@@ -104,3 +104,55 @@ def test_a_file_that_cannot_be_stored(as_, essay, monkeypatch):  # noqa: F811
 def test_notifications_open_the_assignment(as_, essay):  # noqa: F811
     links = {n["link"] for n in as_("Student", "GET", "/notifications").json()["items"]}
     assert f"/my-assignments?id={essay}" in links
+
+
+# ---- The questions, from faculty ----
+
+def post(as_, course, *files, who="Teacher", **more):  # noqa: F811
+    return as_(who, "POST", f"/teaching/courses/{course}/assignments/upload",
+               data={"title": "Sheet", "due_at": "2099-01-10T18:00", **more},
+               files=[("files", (name, data)) for name, data in files] or None)
+
+
+def test_faculty_post_questions_as_files(as_, exam, course):  # noqa: F811
+    made = post(as_, course, ("sheet.docx", word()), ("figure.jpg", PHOTO), max_marks="10")
+    assert made.status_code == 201, made.text
+    sheet = made.json()["assignments"][0]
+    assert ([f["name"] for f in sheet["question_files"]], sheet["max_marks"]) == (
+        ["sheet.docx", "figure.jpg"], 10)
+    seen = as_("Student", "GET", "/my-courses").json()[0]["assignments"][0]
+    assert seen["question_files"] == sheet["question_files"] and seen["files"] == []
+    url = f"/question-files/{seen['question_files'][1]['id']}"
+    for who in ("Student", "Second", "Teacher"):
+        assert as_(who, "GET", url).content == PHOTO
+    for who in ("Colleague", "Admin", "Outsider"):
+        assert as_(who, "GET", url).status_code == 404, who
+    assert as_("Student", "GET", f"/hand-in-files/{url[-36:]}").status_code == 404
+
+
+def test_questions_are_added_and_removed(as_, exam, course):  # noqa: F811
+    sheet = post(as_, course).json()["assignments"][0]           # files are optional
+    assert sheet["question_files"] == []
+    url = f"/teaching/assignments/{sheet['id']}"
+
+    def add(count, who="Teacher"):
+        return as_(who, "POST", f"{url}/files", files=[("files", ("a.jpg", PHOTO))] * count)
+
+    files = add(2).json()["assignments"][0]["question_files"]
+    assert len(files) == 2 == len(stored())
+    assert add(9).status_code == 409 and len(stored()) == 2
+    assert add(1, "Colleague").status_code == 404
+    gone = f"/teaching/question-files/{files[0]['id']}"
+    assert as_("Colleague", "DELETE", gone).status_code == 404
+    left = as_("Teacher", "DELETE", gone).json()["assignments"][0]["question_files"]
+    assert left == files[1:] and len(stored()) == 1
+    assert as_("Teacher", "DELETE", gone).status_code == 404
+    assert as_("Teacher", "DELETE", url).status_code == 200 and stored() == []
+
+
+def test_an_assignment_with_a_wrong_file_is_not_posted(as_, exam, course):  # noqa: F811
+    assert post(as_, course, ("a.jpg", PHOTO), ("b.jpg", b"text")).status_code == 409
+    assert post(as_, course, ("a.jpg", PHOTO), title=" ").status_code == 422
+    assert post(as_, course, ("a.jpg", PHOTO), who="Colleague").status_code == 404
+    assert stored() == [] == root("SELECT 1 FROM app.assignments")
+    assert root("SELECT 1 FROM app.notifications WHERE unique_key LIKE %s", ("assignment:%",)) == []

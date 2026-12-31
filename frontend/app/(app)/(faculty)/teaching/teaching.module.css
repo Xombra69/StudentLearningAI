@@ -40,10 +40,6 @@
   accent-color: var(--primary);
 }
 
-.feedback {
-  margin-top: 0.5rem;
-}
-
 .question {
   display: grid;
   gap: 0.75rem;

@@ -3,6 +3,7 @@
 import { useState, type SyntheticEvent } from "react";
 import admin from "@/components/admin.module.css";
 import Confirm from "@/components/confirm";
+import FilePicker from "@/components/file-picker";
 import { Row, Rows } from "@/components/row";
 import Section from "@/components/section";
 import ui from "@/components/ui.module.css";
@@ -23,6 +24,7 @@ export function AssignmentForm({ course, assignment, onChange, onDeleted }: Form
   const { request } = useSession();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ ok: true, text: "" });
+  const [files, setFiles] = useState<File[]>([]);
 
   async function send(path: string, method: string, body?: object) {
     setBusy(true);
@@ -43,17 +45,24 @@ export function AssignmentForm({ course, assignment, onChange, onDeleted }: Form
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    const saved = await send(
-      assignment ? `/teaching/assignments/${assignment.id}` : `/teaching/courses/${course.id}/assignments`,
-      assignment ? "PUT" : "POST",
-      {
-        title: String(data.get("title")).trim(),
-        instructions: String(data.get("instructions")).trim(),
-        due_at: data.get("due"),
-        max_marks: data.get("max") ? Number(data.get("max")) : null,
-      },
-    );
-    if (saved && !assignment) form.reset();
+    const values = {
+      title: String(data.get("title")).trim(),
+      instructions: String(data.get("instructions")).trim(),
+      due_at: String(data.get("due")),
+      max_marks: data.get("max") ? Number(data.get("max")) : null,
+    };
+    if (assignment) {
+      await send(`/teaching/assignments/${assignment.id}`, "PUT", values);
+      return;
+    }
+    const path = `/teaching/courses/${course.id}/assignments`;
+    const upload = new FormData();
+    for (const [name, value] of Object.entries(values)) if (value) upload.append(name, String(value));
+    for (const file of files) upload.append("files", file);
+    if (await send(files.length ? `${path}/upload` : path, "POST", files.length ? upload : values)) {
+      form.reset();
+      setFiles([]);
+    }
   }
 
   return (
@@ -77,9 +86,12 @@ export function AssignmentForm({ course, assignment, onChange, onDeleted }: Form
           Instructions (optional)
           <textarea name="instructions" rows={3} maxLength={5000} defaultValue={assignment?.instructions} />
         </label>
+        {!assignment && (
+          <FilePicker label="Question files (optional)" files={files} disabled={busy} onChange={setFiles} />
+        )}
         <div className={ui.row}>
           <button type="submit" disabled={busy} className={assignment ? ui.button : ui.primary}>
-            {assignment ? "Save assignment" : "Add assignment"}
+            {assignment ? "Save assignment" : busy ? "Adding…" : "Add assignment"}
           </button>
         </div>
       </form>
@@ -105,8 +117,8 @@ export default function Assignments({ course, onChange }: Props) {
   return (
     <>
       <p className={ui.small}>
-        Students see an assignment as soon as you add it. They hand their work in to you as usual, and
-        you record it here.
+        Students see an assignment as soon as you add it. They hand in their files here, or give you
+        the work on paper.
       </p>
       <Rows>
         {course.assignments.map((assignment) => (

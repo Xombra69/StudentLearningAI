@@ -17,25 +17,3 @@
 .form p:empty {
   display: none;
 }
-
-.chosen {
-  list-style: none;
-}
-
-.chosen[class] {
-  padding-left: 0;
-}
-
-.chosen li {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 2.75rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.chosen span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}

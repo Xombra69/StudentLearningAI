@@ -317,7 +317,7 @@ export type Assignment = {
 type Counts = { recorded: number; published: number };
 
 export type TaughtExam = Exam & Counts;
-export type TaughtAssignment = Assignment & Counts;
+export type TaughtAssignment = Assignment & Counts & { question_files?: HandInFile[] }; // see questions_asked
 
 export type TaughtCourse = CourseName & {
   students: number;
@@ -403,6 +403,7 @@ export type AttendanceDay = {
 };
 
 export type MyAssignment = Assignment & {
+  question_files?: HandInFile[]; // see questions_asked
   past: boolean;
   handed_in: boolean | null; // what faculty published
   handed_in_at?: string | null; // when the student sent files. See questions_asked

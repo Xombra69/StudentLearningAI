@@ -8,11 +8,18 @@ import Courses, { OneCourse } from "../teaching/courses";
 export default function AssignmentsOfCourses() {
   const query = useSearchParams();
   const id = Number(query.get("id"));
+  const courseId = Number(query.get("course"));
+  const studentId = Number(query.get("student"));
   if (id) {
     return (
-      <OneCourse key={id} id={Number(query.get("course"))} back="/assignments" backTo="All assignments">
+      <OneCourse
+        key={id}
+        id={courseId}
+        back={studentId ? `/assignments?course=${courseId}&id=${id}` : "/assignments"}
+        backTo={studentId ? "All students" : "All assignments"}
+      >
         {(course, { reload, update }) => (
-          <AssignmentPage id={id} course={course} onChange={update} onSaved={reload} />
+          <AssignmentPage id={id} studentId={studentId} course={course} onChange={update} onSaved={reload} />
         )}
       </OneCourse>
     );
@@ -20,7 +27,7 @@ export default function AssignmentsOfCourses() {
   return (
     <Courses
       title="Assignments"
-      lead="Click an assignment to record who handed it in, publish the results or change it."
+      lead="Click an assignment to see the work of your students, grade it and publish the results."
     >
       {(course, { update }) => <Assignments course={course} onChange={update} />}
     </Courses>

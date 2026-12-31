@@ -1,10 +1,12 @@
-"""Work that students hand in for an assignment: photos, PDF or Word files.
+"""Files of assignments, as photos, PDF or Word files: what students hand in, and the questions
+that faculty attach.
 
 The database checks the deadline, and decides who may open a file: the student and the faculty
 of that course."""
 import io
 import json
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from psycopg.errors import CheckViolation, InsufficientPrivilege, ObjectInUse
@@ -39,7 +41,7 @@ def kind_of(data):
 def check(files):
     """Turns (name, data) pairs into records with a safe name."""
     if not 1 <= len(files) <= MOST_FILES:
-        raise RuleError(f"Hand in 1 to {MOST_FILES} files.")
+        raise RuleError(f"Choose 1 to {MOST_FILES} files.")
     if sum(len(data) for _, data in files) > MAX_TOGETHER:
         raise RuleError("Together these files are too large. The limit is 25 MB.")
     ready = []
@@ -63,34 +65,42 @@ def hand_in(student_id, assignment_id, files):
         raise NotFound("Assignment")
     if found["late"]:
         raise RuleError("The deadline has passed. Ask your faculty if they can move it.")
-    records = check(files)
-    paths = []
     try:
-        for record, (_, data) in zip(records, files):
-            paths.append(storage.new_path(student_id))
-            storage.save(paths[-1], data)
-            record["path"] = paths[-1]
-        with db.get_connection(student_id) as conn:
+        with stored(student_id, files) as records, db.get_connection(student_id) as conn:
             old = [r["hand_in"] for r in conn.execute("SELECT app.hand_in(%s, %s::jsonb)",
                                                       (assignment_id, json.dumps(records)))]
-    except BaseException as error:
-        for path in paths:
-            storage.discard(path)
-        if isinstance(error, ObjectInUse):
-            raise RuleError("Your faculty has already marked this work, so it cannot be replaced.") from None
-        if isinstance(error, InsufficientPrivilege | CheckViolation):
-            raise RuleError("This assignment is closed, so your files were not handed in.") from None
-        if isinstance(error, storage.StorageError):
-            raise RuleError("Your files could not be stored. Nothing was handed in. Try again.") from None
-        raise
+    except ObjectInUse:
+        raise RuleError("Your faculty has already marked this work, so it cannot be replaced.") from None
+    except (InsufficientPrivilege, CheckViolation):
+        raise RuleError("This assignment is closed, so your files were not handed in.") from None
     for path in old:
         storage.discard(path)
 
 
-def read(person_id, file_id):
-    """Returns the record and the contents."""
+@contextmanager
+def stored(person_id, files):
+    """Checks and stores the files, and gives their records. If the block does not succeed, the
+    files are deleted again."""
+    records = check(files)
+    paths = []
+    try:
+        for record, (_, data) in zip(records, files):
+            paths.append(storage.new_path(person_id))
+            storage.save(paths[-1], data)
+            record["path"] = paths[-1]
+        yield records
+    except BaseException as error:
+        for path in paths:
+            storage.discard(path)
+        if isinstance(error, storage.StorageError):
+            raise RuleError("The files could not be stored, so nothing was saved. Try again.") from None
+        raise
+
+
+def read(person_id, file_id, table="submission_files"):
+    """Returns the record and the contents. The table is submission_files or assignment_files."""
     with db.get_connection(person_id) as conn:
-        found = conn.execute("SELECT name, kind, storage_path FROM app.submission_files WHERE id = %s",
+        found = conn.execute(f"SELECT name, kind, storage_path FROM app.{table} WHERE id = %s",
                              (db.as_uuid(file_id),)).fetchone()
     if found is None:
         raise NotFound("File")

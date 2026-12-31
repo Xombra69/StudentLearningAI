@@ -2,11 +2,15 @@
 
 The database makes sure that faculty only reach the courses they teach, and that students
 only see their own published results."""
+from contextlib import nullcontext
+
 from psycopg.errors import CheckViolation, ForeignKeyViolation
 
+from app import storage
 from app.agents import performance_agent
 from app.core.errors import NotFound, RuleError
 from app.database import db
+from app.services import hand_ins as hand_ins_files
 from app.utils import clock
 
 # The support list. Fixed rules, not AI, so that faculty can see exactly why someone is on it
@@ -31,6 +35,12 @@ FILES = """coalesce((
                      ORDER BY f.position)
     FROM app.submission_files f WHERE f.assignment_id = s.assignment_id
         AND f.student_id = s.student_id), '[]') AS files"""
+# The questions of an assignment that faculty attached
+QUESTIONS = """coalesce((
+    SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'kind', f.kind, 'size', f.size)
+                     ORDER BY f.position)
+    FROM app.assignment_files f WHERE f.assignment_id = a.id), '[]') AS question_files"""
+MOST_QUESTIONS = 10     # files of one assignment
 HAS_FILES = "This student handed in files, so their work stays recorded as handed in."
 
 # How far a class quiz is. A quiz that is open can still close by itself at closes_at
@@ -70,8 +80,9 @@ def course(faculty_id, course_id):
             FROM app.exams e LEFT JOIN app.exam_marks m ON m.exam_id = e.id
             WHERE e.course_id = %s GROUP BY e.id ORDER BY e.exam_date NULLS LAST, e.id""",
                       (course_id,))
-        assignments = _rows(conn, """
-            SELECT a.id, a.title, a.instructions, a.due_at, a.max_marks, count(s.id) AS recorded,
+        assignments = _rows(conn, f"""
+            SELECT a.id, a.title, a.instructions, a.due_at, a.max_marks, {QUESTIONS},
+                   count(s.id) AS recorded,
                    count(s.id) FILTER (WHERE s.published) AS published
             FROM app.assignments a LEFT JOIN app.assignment_submissions s ON s.assignment_id = a.id
             WHERE a.course_id = %s GROUP BY a.id ORDER BY a.due_at DESC, a.id""", (course_id,))
@@ -199,14 +210,19 @@ def _assignment(conn, assignment_id):
                                     "FROM app.assignments WHERE id = %s", (assignment_id,))
 
 
-def add_assignment(faculty_id, course_id, title, due_at, instructions="", max_marks=None):
+def add_assignment(faculty_id, course_id, title, due_at, instructions="", max_marks=None, files=()):
+    """files are the questions, as (name, data) pairs."""
     with db.get_connection(faculty_id) as conn:
         _one(conn, "Subject", "SELECT id FROM app.courses WHERE id = %s", (course_id,))
-        conn.execute("INSERT INTO app.assignments (institution_id, course_id, created_by, title, "
+    # All or nothing, because students are told about the assignment at once
+    with (hand_ins_files.stored(faculty_id, files) if files else nullcontext([]) as records,
+          db.get_connection(faculty_id) as conn):
+        made = conn.execute("INSERT INTO app.assignments (institution_id, course_id, created_by, title, "
                      "instructions, due_at, max_marks) "
-                     "VALUES (app.my_institution(), %s, %s, %s, %s, %s, %s)",
+                     "VALUES (app.my_institution(), %s, %s, %s, %s, %s, %s) RETURNING id",
                      (course_id, faculty_id, title, instructions, db.from_india(due_at.isoformat()),
-                      max_marks))
+                      max_marks)).fetchone()["id"]
+        _attach(conn, made, course_id, records)
     return course(faculty_id, course_id)
 
 
@@ -223,13 +239,47 @@ def change_assignment(faculty_id, assignment_id, title, due_at, instructions="",
     return course(faculty_id, course_id)
 
 
+def _attach(conn, assignment_id, course_id, records):
+    for file in records:
+        conn.execute("INSERT INTO app.assignment_files (institution_id, assignment_id, course_id, "
+                     "name, kind, size, storage_path) "
+                     "VALUES (app.my_institution(), %s, %s, %s, %s, %s, %s)",
+                     (assignment_id, course_id, file["name"], file["kind"], file["size"], file["path"]))
+
+
+def add_question_files(faculty_id, assignment_id, files):
+    with db.get_connection(faculty_id) as conn:
+        course_id = _assignment(conn, assignment_id)["course_id"]
+    with hand_ins_files.stored(faculty_id, files) as records, db.get_connection(faculty_id) as conn:
+        # Locked, so that two uploads at once cannot both pass the limit
+        conn.execute("SELECT 1 FROM app.assignments WHERE id = %s FOR UPDATE", (assignment_id,))
+        _attach(conn, assignment_id, course_id, records)
+        if conn.execute("SELECT count(*) AS n FROM app.assignment_files WHERE assignment_id = %s",
+                        (assignment_id,)).fetchone()["n"] > MOST_QUESTIONS:
+            raise RuleError(f"An assignment can have up to {MOST_QUESTIONS} question files.")
+    return course(faculty_id, course_id)
+
+
+def delete_question_file(faculty_id, file_id):
+    with db.get_connection(faculty_id) as conn:
+        gone = _one(conn, "File", "DELETE FROM app.assignment_files WHERE id = %s "
+                                  "RETURNING course_id, storage_path", (db.as_uuid(file_id),))
+    storage.discard(gone["storage_path"])
+    return course(faculty_id, gone["course_id"])
+
+
 def delete_assignment(faculty_id, assignment_id):
     try:
         with db.get_connection(faculty_id) as conn:
             course_id = _assignment(conn, assignment_id)["course_id"]
+            paths = [r["storage_path"] for r in conn.execute(
+                "SELECT storage_path FROM app.assignment_files WHERE assignment_id = %s",
+                (assignment_id,))]
             conn.execute("DELETE FROM app.assignments WHERE id = %s", (assignment_id,))
     except ForeignKeyViolation:
         raise RuleError("Hand-ins were already recorded for this assignment, so it stays.") from None
+    for path in paths:
+        storage.discard(path)
     return course(faculty_id, course_id)
 
 
@@ -370,6 +420,7 @@ def my_courses(student_id):
             ORDER BY e.exam_date NULLS LAST, e.id""", (student_id,))
         assignments = _rows(conn, f"""
             SELECT a.course_id, a.id, a.title, a.instructions, a.due_at, a.max_marks, s.marks,
+                   {QUESTIONS},
                    a.due_at < now() AS past, coalesce(s.feedback, '') AS feedback,
                    CASE WHEN s.id IS NOT NULL THEN s.submitted_at IS NOT NULL END AS handed_in,
                    s.id IS NOT NULL AS published,

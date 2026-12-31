@@ -215,6 +215,11 @@ class AssignmentInput(Request):
     max_marks: MaxMarks | None = None
 
 
+class AssignmentUpload(AssignmentInput):
+    """The same as a form, with the questions as files."""
+    files: list[UploadFile] = Field(default_factory=list)
+
+
 class HandInEntry(Request):
     """handed_in is true, false, or null to clear the record."""
     student_id: RecordId
@@ -703,7 +708,15 @@ class AssignmentRecord(BaseModel):
     max_marks: float | None
 
 
+class HandInFile(BaseModel):
+    id: str
+    name: str
+    kind: Literal["jpg", "png", "pdf", "docx"]
+    size: int
+
+
 class TaughtAssignment(AssignmentRecord):
+    question_files: list[HandInFile]
     recorded: int
     published: int
 
@@ -800,13 +813,6 @@ class ExamRegister(ExamRecord):
     students: list[StudentMark]
 
 
-class HandInFile(BaseModel):
-    id: str
-    name: str
-    kind: Literal["jpg", "png", "pdf", "docx"]
-    size: int
-
-
 class StudentHandIn(BaseModel):
     id: int
     name: str
@@ -851,6 +857,7 @@ class MyExam(ExamRecord):
 
 
 class MyAssignment(AssignmentRecord):
+    question_files: list[HandInFile]
     past: bool
     handed_in: bool | None = Field(description="What faculty published")
     handed_in_at: datetime | None = Field(description="When the student sent these files")

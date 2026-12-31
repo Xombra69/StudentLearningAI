@@ -21,16 +21,17 @@ export function Recorded({ item, students }: Props) {
 }
 
 type FormProps = {
-  register: Omit<ReturnType<typeof useRegister>, "students" | "editOf" | "edit"> & {
+  register: Omit<ReturnType<typeof useRegister>, "students" | "editOf" | "edit" | "saveAll"> & {
     students: unknown[];
   };
   recorded: number;
   what: string;
+  rows?: boolean; // the rows open their own page, so there is nothing to save here
   children: ReactNode;
 };
 
 /** The rows of a register, with saving and publishing below them. */
-export function RegisterForm({ register, recorded, what, children }: FormProps) {
+export function RegisterForm({ register, recorded, what, rows = false, children }: FormProps) {
   const { busy, changed, error, loaded, message, published } = register;
   useUnsaved(changed > 0);
   if (!loaded) return <p role="status">{error || "Loading the students…"}</p>;
@@ -48,9 +49,11 @@ export function RegisterForm({ register, recorded, what, children }: FormProps) 
     >
       {children}
       <div className={ui.row}>
-        <button type="submit" className={ui.primary} disabled={busy || changed === 0}>
-          {busy ? "Saving…" : changed > 0 ? `Save ${plural(changed, "change")}` : "Nothing to save"}
-        </button>
+        {!rows && (
+          <button type="submit" className={ui.primary} disabled={busy || changed === 0}>
+            {busy ? "Saving…" : changed > 0 ? `Save ${plural(changed, "change")}` : "Nothing to save"}
+          </button>
+        )}
         {changed === 0 && hidden > 0 && (
           <Confirm
             key={`publish${hidden}`}

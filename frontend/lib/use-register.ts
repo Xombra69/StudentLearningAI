@@ -40,6 +40,14 @@ export function useRegister<Student, Edit>(
     setBusy(false);
   }
 
+  const put = (entries: [number, Edit][]) =>
+    send(
+      "PUT",
+      `${path}/${list}`,
+      { entries: entries.map(([id, edit]) => ({ student_id: id, ...toEntry(edit) })) },
+      "Saved.",
+    );
+
   return {
     students,
     loaded: data !== null,
@@ -50,13 +58,9 @@ export function useRegister<Student, Edit>(
     published: students.filter((s) => s.published).length,
     editOf: (student: Student & { id: number }) => edits[student.id] ?? toEdit(student),
     edit: (id: number, value: Edit) => setEdits((old) => ({ ...old, [id]: value })),
-    save: () =>
-      send(
-        "PUT",
-        `${path}/${list}`,
-        { entries: changed.map((s) => ({ student_id: s.id, ...toEntry(edits[s.id]) })) },
-        "Saved.",
-      ),
+    save: () => put(changed.map((s) => [s.id, edits[s.id]])),
+    /** Saves the same for several students at once, without editing them first. */
+    saveAll: (all: { id: number }[], value: Edit) => put(all.map((s) => [s.id, value])),
     publish: (published: boolean) =>
       send(
         "POST",

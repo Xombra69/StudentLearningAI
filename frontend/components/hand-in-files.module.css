@@ -28,24 +28,50 @@
   border-color: var(--text);
 }
 
-.viewer {
-  max-width: min(96vw, 70rem);
-  max-height: 96dvh;
-  margin: auto;
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  color: var(--text);
-  background: var(--surface);
+.photos {
+  display: grid;
+  gap: 1rem;
+  margin-top: 0.75rem;
 }
 
-.viewer::backdrop {
-  background: rgb(0 0 0 / 70%);
-}
-
-.viewer img {
+.photos img {
   display: block;
   max-width: 100%;
   height: auto;
-  margin-top: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.photos figcaption {
+  margin-bottom: 0.35rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.picker {
+  display: grid;
+  gap: 1rem;
+}
+
+.chosen {
+  list-style: none;
+}
+
+.chosen[class] {
+  padding-left: 0;
+}
+
+.chosen li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.chosen span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

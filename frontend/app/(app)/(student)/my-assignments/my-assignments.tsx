@@ -48,6 +48,7 @@ function List({ title, none, items }: { title: string; none: string; items: Post
 
 function OneAssignment({ assignment, onSent }: { assignment: Posted; onSent: (courses: MyCourse[]) => void }) {
   const files = assignment.files ?? [];
+  const questions = assignment.question_files ?? [];
   const open = !assignment.past && !assignment.published;
   return (
     <>
@@ -56,10 +57,11 @@ function OneAssignment({ assignment, onSent }: { assignment: Posted; onSent: (co
         {assignment.subject} · hand in by {dayAndTime(assignment.due_at)}
         {assignment.max_marks !== null && ` · out of ${assignment.max_marks}`}
       </p>
-      {assignment.instructions && (
-        <section className={ui.card} aria-label="Instructions">
-          <h2>Instructions</h2>
-          <p className={styles.text}>{assignment.instructions}</p>
+      {(assignment.instructions || questions.length > 0) && (
+        <section className={ui.card} aria-label="Questions">
+          <h2>Questions</h2>
+          {assignment.instructions && <p className={styles.text}>{assignment.instructions}</p>}
+          {questions.length > 0 && <HandInFiles files={questions} label="Question files" from="question-files" />}
         </section>
       )}
       <section className={ui.card} aria-label="Your work">
@@ -71,7 +73,7 @@ function OneAssignment({ assignment, onSent }: { assignment: Posted; onSent: (co
         {files.length > 0 && <HandInFiles files={files} label="Files you handed in" />}
         {assignment.feedback && (
           <p className={styles.text}>
-            <strong>Feedback:</strong> {assignment.feedback}
+            <strong>Remarks:</strong> {assignment.feedback}
           </p>
         )}
         {open && <HandInForm assignmentId={assignment.id} again={files.length > 0} onSent={onSent} />}
