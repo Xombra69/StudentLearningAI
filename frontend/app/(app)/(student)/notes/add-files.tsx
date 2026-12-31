@@ -2,7 +2,7 @@
 
 import { useState, type SyntheticEvent } from "react";
 import ui from "@/components/ui.module.css";
-import type { FilesAdded } from "@/lib/api";
+import type { FilesAdded, Subject } from "@/lib/api";
 import type { useJob } from "@/lib/use-job";
 import styles from "./files.module.css";
 
@@ -22,11 +22,14 @@ function problemWith(files: File[]) {
   return together > MOST_TOGETHER ? "Together these files are too large. Add fewer at a time." : "";
 }
 
-type Props = { subjectId: number; job: ReturnType<typeof useJob<FilesAdded>> };
+type Props = { subjects: Subject[]; start: number | null; job: ReturnType<typeof useJob<FilesAdded>> };
 
-export default function AddFiles({ subjectId, job }: Props) {
+export default function AddFiles({ subjects, start, job }: Props) {
+  const [chosen, setChosen] = useState(start);
   const [pasting, setPasting] = useState(false);
   const [error, setError] = useState("");
+  // The chosen subject may have been deleted meanwhile
+  const subjectId = subjects.some((s) => s.id === chosen) ? chosen! : subjects[0].id;
 
   async function add(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,8 +60,19 @@ export default function AddFiles({ subjectId, job }: Props) {
   else if (job.working) progress = "Waiting to be read…";
 
   return (
-    <>
+    <section className={ui.card} aria-label="Add notes">
+      <h2>Add notes</h2>
       <form onSubmit={add} className={styles.form}>
+        <label className={ui.field}>
+          Subject
+          <select value={subjectId} onChange={(event) => setChosen(Number(event.target.value))}>
+            {subjects.map((subject) => (
+              <option key={subject.id} value={subject.id}>
+                {subject.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <fieldset className={styles.ways}>
           <legend>How do you want to add it?</legend>
           <label>
@@ -114,6 +128,6 @@ export default function AddFiles({ subjectId, job }: Props) {
           </p>
         ))}
       </div>
-    </>
+    </section>
   );
 }

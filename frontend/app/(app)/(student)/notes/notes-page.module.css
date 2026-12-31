@@ -49,6 +49,23 @@
   align-items: center;
 }
 
+/* Side by side when there is room */
+.adders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1.25rem;
+  align-items: start;
+  margin-bottom: 1.5rem;
+}
+
+.adders > section {
+  margin-top: 0;
+}
+
+.saved {
+  margin-top: 1.5rem;
+}
+
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
@@ -88,40 +105,6 @@
 .exam {
   display: block;
   font-weight: 600;
-}
-
-.add {
-  align-items: center;
-  justify-content: center;
-  border: 2px dashed var(--field);
-  color: var(--text);
-  background: none;
-  cursor: pointer;
-}
-
-.add:hover {
-  background: var(--hover);
-}
-
-.plus {
-  font-size: 2.25rem;
-  line-height: 1.2;
-}
-
-.adding {
-  justify-content: center;
-  gap: 0.6rem;
-  padding: 0.9rem;
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.addButtons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  align-items: center;
-  font-size: 1rem;
 }
 
 .banner {

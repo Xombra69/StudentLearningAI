@@ -5,18 +5,19 @@ import { useRouter } from "next/navigation";
 import { useState, type SyntheticEvent } from "react";
 import { DraftNote, writingText } from "@/components/notes";
 import ui from "@/components/ui.module.css";
-import type { LibraryFile, NotesDraft } from "@/lib/api";
+import type { LibraryFile, NotesDraft, NoteSummary } from "@/lib/api";
 import { quizLink } from "@/lib/links";
 import { useJob } from "@/lib/use-job";
+import NotesList from "./notes-list";
 import styles from "./notes-page.module.css";
 
-type Props = { subjectId: number; files: LibraryFile[]; topic: string };
+type Props = { subjectId: number; files: LibraryFile[]; notes: NoteSummary[]; topic: string };
 
-/** Notes on everything in a subject, or on one topic of it. */
-export default function StudyMaterial({ subjectId, files, topic: wanted }: Props) {
+/** Makes notes on one topic of a subject or on all of it, and lists the saved ones. */
+export default function StudyMaterial({ subjectId, files, notes, topic: wanted }: Props) {
   const router = useRouter();
   const job = useJob<NotesDraft>("notes", String(subjectId));
-  const [oneTopic, setOneTopic] = useState(Boolean(wanted));
+  const [oneTopic, setOneTopic] = useState(true);
   const [topic, setTopic] = useState(wanted);
   const [ticked, setTicked] = useState<string[]>([]);
   const names = files.map((file) => file.name).sort((a, b) => a.localeCompare(b));
@@ -34,70 +35,78 @@ export default function StudyMaterial({ subjectId, files, topic: wanted }: Props
 
   return (
     <>
-      <section className={ui.card} aria-label="Study">
-        <h2>Study</h2>
-        <form onSubmit={write} className={styles.form}>
-          <fieldset className={ui.chips}>
-            <legend>What do you want to do?</legend>
-            <label>
-              <input type="radio" name="way" checked={!oneTopic} onChange={() => setOneTopic(false)} />
-              Generate notes
-            </label>
-            <label>
-              <input type="radio" name="way" checked={oneTopic} onChange={() => setOneTopic(true)} />
-              Study a topic
-            </label>
-          </fieldset>
-          {oneTopic ? (
-            <label className={ui.field}>
-              Topic
-              <input
-                value={topic}
-                onChange={(event) => setTopic(event.target.value)}
-                required
-                maxLength={200}
-                autoComplete="off"
-              />
-            </label>
-          ) : (
-            names.length > 1 && (
-              <fieldset className={styles.files}>
-                <legend>Tick the files to use, or none for all of them.</legend>
-                {names.map((name) => (
-                  <label key={name}>
-                    <input
-                      type="checkbox"
-                      checked={chosen.includes(name)}
-                      onChange={() =>
-                        setTicked(
-                          chosen.includes(name)
-                            ? ticked.filter((other) => other !== name)
-                            : [...ticked, name],
-                        )
-                      }
-                    />
-                    <span>{name}</span>
-                  </label>
-                ))}
-              </fieldset>
-            )
-          )}
-          <div className={styles.actions}>
-            <button type="submit" disabled={job.working} className={ui.primary}>
-              {job.working ? "Writing…" : "Write notes"}
-            </button>
-            {oneTopic && topic.trim() && (
-              <Link href={quizLink(topic.trim(), subjectId)}>Take a quiz on this topic</Link>
+      <section className={ui.card} aria-label="Notes">
+        <h2>Notes</h2>
+        {files.length > 0 && (
+          <form onSubmit={write} className={styles.form}>
+            <fieldset className={ui.chips}>
+              <legend>Make notes on</legend>
+              <label>
+                <input type="radio" name="way" checked={oneTopic} onChange={() => setOneTopic(true)} />
+                One topic
+              </label>
+              <label>
+                <input type="radio" name="way" checked={!oneTopic} onChange={() => setOneTopic(false)} />
+                All the material
+              </label>
+            </fieldset>
+            {oneTopic ? (
+              <label className={ui.field}>
+                Topic
+                <input
+                  value={topic}
+                  onChange={(event) => setTopic(event.target.value)}
+                  required
+                  maxLength={200}
+                  autoComplete="off"
+                />
+              </label>
+            ) : (
+              names.length > 1 && (
+                <fieldset className={styles.files}>
+                  <legend>Tick the files to use, or none for all of them.</legend>
+                  {names.map((name) => (
+                    <label key={name}>
+                      <input
+                        type="checkbox"
+                        checked={chosen.includes(name)}
+                        onChange={() =>
+                          setTicked(
+                            chosen.includes(name)
+                              ? ticked.filter((other) => other !== name)
+                              : [...ticked, name],
+                          )
+                        }
+                      />
+                      <span>{name}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )
             )}
-          </div>
-          {job.result && <p className={ui.small}>Writing new notes replaces the unsaved ones below.</p>}
-          <p role="status" className={ui.small}>
-            {job.working && writingText(job)}
-          </p>
-          <p role="alert" className={ui.problem}>
-            {job.error}
-          </p>
-        </form>
+            <div className={styles.actions}>
+              <button type="submit" disabled={job.working} className={ui.primary}>
+                {job.working ? "Writing…" : "Generate notes"}
+              </button>
+              {oneTopic && topic.trim() && (
+                <Link href={quizLink(topic.trim(), subjectId)}>Take a quiz on this topic</Link>
+              )}
+            </div>
+            {job.result && <p className={ui.small}>Writing new notes replaces the unsaved ones below.</p>}
+            <p role="status" className={ui.small}>
+              {job.working && writingText(job)}
+            </p>
+            <p role="alert" className={ui.problem}>
+              {job.error}
+            </p>
+          </form>
+        )}
+        {notes.length > 0 && (
+          <>
+            <h3 className={styles.saved}>Saved notes</h3>
+            <NotesList notes={notes} />
+          </>
+        )}
       </section>
       {job.result && (
         <DraftNote

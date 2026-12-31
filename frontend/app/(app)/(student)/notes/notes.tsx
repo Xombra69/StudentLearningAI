@@ -1,25 +1,37 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import Back from "@/components/back";
 import { SavedNote } from "@/components/notes";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
-import type { LibraryFile, NoteSummary, Subject } from "@/lib/api";
+import type { FilesAdded, LibraryFile, NoteSummary, Subject } from "@/lib/api";
+import { useJob } from "@/lib/use-job";
 import { useLoad } from "@/lib/use-load";
+import AddFiles from "./add-files";
+import AddSubject from "./add-subject";
 import FilePage from "./file-page";
 import NotesList from "./notes-list";
+import styles from "./notes-page.module.css";
 import SettingsPage from "./settings-page";
 import SubjectPage from "./subject-page";
 import SubjectTiles from "./subject-tiles";
 
-type Wanted = { topic: string; subjectId: number | null; file: string | null; settings: boolean };
+type Wanted = {
+  topic: string;
+  subjectId: number | null;
+  addTo: number | null;
+  file: string | null;
+  settings: boolean;
+};
 
-function Subjects({ topic, subjectId, file, settings }: Wanted) {
+function Subjects({ topic, subjectId, addTo, file, settings }: Wanted) {
   const subjects = useLoad<Subject[]>("/subjects");
   const files = useLoad<LibraryFile[]>("/files");
   const notes = useLoad<NoteSummary[]>("/notes");
+  const adding = useJob<FilesAdded>("files");
+  const { forget, result } = adding;
   const { reload: reloadSubjects, update } = subjects;
   const { reload: reloadFiles } = files;
   const { reload: reloadNotes } = notes;
@@ -30,6 +42,13 @@ function Subjects({ topic, subjectId, file, settings }: Wanted) {
     reloadFiles();
     reloadNotes();
   }, [reloadSubjects, reloadFiles, reloadNotes]);
+
+  // New files have been read: count them in the squares
+  useEffect(() => {
+    if (!result) return;
+    forget();
+    reloadFiles();
+  }, [forget, reloadFiles, result]);
 
   if (!subjects.data || !files.data || !notes.data) {
     return (
@@ -72,7 +91,6 @@ function Subjects({ topic, subjectId, file, settings }: Wanted) {
         files={files.data}
         notes={notes.data}
         topic={topic}
-        onReload={reload}
       />
     );
   }
@@ -81,13 +99,12 @@ function Subjects({ topic, subjectId, file, settings }: Wanted) {
   return (
     <>
       <h1 className={ui.title}>Notes</h1>
-      <p className={ui.lead}>Open a subject to add material, get notes from it or study one topic.</p>
-      <SubjectTiles
-        subjects={subjects.data}
-        files={files.data}
-        notes={notes.data}
-        onAdded={(added) => update((old) => [...old, added])}
-      />
+      <p className={ui.lead}>Add your notes to a subject, then click the subject to make notes from them.</p>
+      <div className={styles.adders}>
+        {subjects.data.length > 0 && <AddFiles subjects={subjects.data} start={addTo} job={adding} />}
+        <AddSubject onAdded={(added) => update((old) => [...old, added])} />
+      </div>
+      <SubjectTiles subjects={subjects.data} files={files.data} notes={notes.data} />
       {others.length > 0 && (
         <section className={ui.card} aria-label="Notes without a subject">
           <h2>Notes without a subject</h2>
@@ -119,6 +136,7 @@ export default function Notes() {
     <Subjects
       topic={query.get("topic") ?? ""}
       subjectId={Number(query.get("subject")) || null}
+      addTo={Number(query.get("add")) || null}
       file={query.get("file")}
       settings={query.has("settings")}
     />
