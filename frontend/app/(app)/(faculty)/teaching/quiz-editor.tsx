@@ -92,7 +92,7 @@ export default function QuizEditor({ quiz, onSaved, onDirty }: Props) {
       });
       setDraft(toDraft(saved));
       mark(false);
-      setMessage({ ok: true, text: "Saved. Students cannot see it yet." });
+      setMessage({ ok: true, text: "Saved. Students see it after you publish it below." });
       onSaved(saved);
     } catch (failure) {
       setMessage({ ok: false, text: explain(failure) });

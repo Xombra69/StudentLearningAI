@@ -71,10 +71,10 @@ function Scores({ quiz }: { quiz: TaughtQuiz }) {
 type Send = (action: string, body?: object, done?: string) => Promise<void>;
 type TimesProps = { quiz: TaughtQuiz; busy: boolean; blocked: boolean; send: Send };
 
-/** Opens a quiz, or changes the times of one that is open. */
+/** Publishes a quiz, or changes the times of one that is open. */
 function TimesForm({ quiz, busy, blocked, send }: TimesProps) {
   const draft = quiz.state === "draft";
-  const label = draft ? "Open for students" : quiz.state === "closed" ? "Open again" : "Save times";
+  const label = draft ? "Publish quiz" : quiz.state === "closed" ? "Open again" : "Save times";
 
   function open(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,7 +82,7 @@ function TimesForm({ quiz, busy, blocked, send }: TimesProps) {
     send(
       "open",
       { opens_at: data.get("opens") || null, closes_at: data.get("closes") || null },
-      draft ? "Opened. Students find it on their Quiz page." : "Saved.",
+      draft ? "Published. Students find it on their Quiz page." : "Saved.",
     );
   }
 
@@ -161,14 +161,20 @@ export default function QuizPanel({ id, onChange }: { id: string; onChange: () =
   return (
     <div className={admin.edit}>
       {state === "draft" ? (
-        <QuizEditor
-          quiz={quiz}
-          onDirty={setDirty}
-          onSaved={(saved) => {
-            update(() => saved);
-            onChange();
-          }}
-        />
+        <>
+          <p>
+            Students cannot see this quiz yet. Check the questions, then{" "}
+            <a href={`#publish-${id}`}>publish it</a> at the end.
+          </p>
+          <QuizEditor
+            quiz={quiz}
+            onDirty={setDirty}
+            onSaved={(saved) => {
+              update(() => saved);
+              onChange();
+            }}
+          />
+        </>
       ) : (
         <>
           <p>
@@ -183,8 +189,15 @@ export default function QuizPanel({ id, onChange }: { id: string; onChange: () =
         </>
       )}
 
-      {state === "draft" && quiz.questions.length > 0 && (
-        <TimesForm quiz={quiz} busy={busy} blocked={dirty} send={send} />
+      {state === "draft" && (
+        <section id={`publish-${id}`} className={styles.publish} aria-label={`Publish ${quiz.topic}`}>
+          <h4>Publish this quiz</h4>
+          {quiz.questions.length > 0 ? (
+            <TimesForm quiz={quiz} busy={busy} blocked={dirty} send={send} />
+          ) : (
+            <p>Add at least one question and save it. Then you can publish the quiz here.</p>
+          )}
+        </section>
       )}
       {(running || state === "closed") && (
         <Section title={running ? "Change the times" : "Open this quiz again"}>

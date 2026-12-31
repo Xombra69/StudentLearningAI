@@ -14,7 +14,7 @@ const SIZES = [5, 10, 15];
 const TYPES = ".pdf,.docx,.txt,.md";
 const MOST_BYTES = 10 * 1024 * 1024;
 const STATES = {
-  draft: "Draft",
+  draft: "Draft, not published",
   scheduled: "Not open yet",
   open: "Open",
   closed: "Closed",
@@ -125,7 +125,7 @@ function NewQuiz({ course, onMade }: { course: TaughtCourse; onMade: (id: string
         {job.working
           ? "This can take a minute or two. You can use the rest of the page meanwhile."
           : result
-            ? "Your draft is open in the list above. Check every question before you open it for students."
+            ? "Your draft is open in the list above. Check every question before you publish it."
             : message.ok && message.text}
       </p>
       <p role="alert" className={ui.problem}>
@@ -157,7 +157,7 @@ export default function Quizzes({ course, onChange }: Props) {
   return (
     <>
       <p className={ui.small}>
-        Students see a quiz when you open it, and hand it in once. They see their score and the
+        Students see a quiz after you publish it, and hand it in once. They see their score and the
         correct answers only after you close it and release the results. Class quizzes do not count for
         the support list.
       </p>
@@ -177,7 +177,7 @@ export default function Quizzes({ course, onChange }: Props) {
             <Section
               keep={quiz.state === "draft"}
               start={quiz.id === newest}
-              title={quiz.state === "draft" ? `Edit ${quiz.topic}` : `Manage ${quiz.topic}`}
+              title={quiz.state === "draft" ? `Edit and publish ${quiz.topic}` : `Manage ${quiz.topic}`}
             >
               <QuizPanel id={quiz.id} onChange={onChange} />
             </Section>

@@ -7,7 +7,7 @@ export default function ClassQuizzes() {
   return (
     <Courses
       title="Class quizzes"
-      lead="Write a quiz yourself, or let AI draft one from your material. Check it, then open it for your students."
+      lead="Write a quiz yourself, or let AI draft one from your material. Check it, then publish it for your students."
     >
       {(course, { reload }) => <Quizzes course={course} onChange={reload} />}
     </Courses>

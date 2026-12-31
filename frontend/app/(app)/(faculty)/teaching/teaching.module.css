@@ -98,3 +98,17 @@
   padding-left: 1.6rem;
   overflow-wrap: anywhere;
 }
+
+.publish {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1rem;
+  border: 2px solid var(--primary);
+  border-radius: 12px;
+  scroll-margin-top: 5rem;
+}
+
+.publish h4 {
+  font-size: 1.15rem;
+}

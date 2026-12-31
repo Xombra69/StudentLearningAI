@@ -30,7 +30,7 @@ function lines(course: TaughtCourse) {
       name: "Class quizzes",
       about: [
         `${quizzes.length} ${quizzes.length === 1 ? "quiz" : "quizzes"}`,
-        count("draft", "to check and open"),
+        count("draft", "to check and publish"),
         count("open", "open now"),
         count("closed", "with results to release"),
       ],
