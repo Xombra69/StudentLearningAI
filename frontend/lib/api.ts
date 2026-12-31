@@ -104,6 +104,7 @@ export type Profile = {
   name: string;
   course: string;
   avatar: string;
+  photo?: string | null; // the student's own photo, in place of the avatar
   notice_seen?: boolean; // see questions_asked
 };
 
@@ -121,6 +122,7 @@ type LeaderboardRow = {
   me: boolean;
   name: string;
   avatar: string;
+  photo?: string | null;
   place: number | null; // null until the student joins
   points: number;
   quizzes: number | null; // what the points are made of, only for the student
@@ -270,6 +272,7 @@ export type Person = {
   year: number | null;
   roll_number: string | null;
   department: string;
+  photo?: string | null;
   erase_on: string | null; // when a departed student's study data will be deleted
   erased_on: string | null;
 };

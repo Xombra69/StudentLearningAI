@@ -109,3 +109,8 @@
   min-width: 10rem;
   font-weight: 600;
 }
+
+.photo {
+  width: 5rem;
+  height: 5rem;
+}

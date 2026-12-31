@@ -206,7 +206,8 @@ def _add(student_id, table, /, **values):
 def get_student(student_id):
     return _one(student_id,
                 "SELECT u.id, u.name, p.programme AS course, u.created_at, p.avatar, p.daily_limit, "
-                "p.notice_seen_at IS NOT NULL AS notice_seen "
+                "p.notice_seen_at IS NOT NULL AS notice_seen, "
+                "(SELECT f.id::text FROM app.profile_photos f WHERE f.student_id = u.id) AS photo "
                 "FROM app.users u JOIN app.student_profiles p ON p.user_id = u.id "
                 "WHERE u.id = %s", (student_id,))
 

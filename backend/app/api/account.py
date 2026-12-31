@@ -33,6 +33,12 @@ def change_person(admin: Admin, person_id: RecordId, change: PersonUpdate):
     return accounts.change(admin["id"], person_id, **change.model_dump(exclude_unset=True))
 
 
+@router.delete("/admin/people/{person_id}/photo", response_model=PersonRecord, tags=["Administrator"])
+def remove_photo(admin: Admin, person_id: RecordId):
+    """For a photo that should not be there. The student gets their earlier picture back."""
+    return accounts.remove_photo(admin["id"], person_id)
+
+
 @router.post("/admin/people/{person_id}/invite", status_code=204, tags=["Administrator"])
 def invite_person(admin: Admin, person_id: RecordId):
     """Send the email for choosing a password again."""

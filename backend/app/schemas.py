@@ -1,6 +1,7 @@
 """What the API accepts and returns. Times are India time, without a zone."""
 from datetime import date, datetime, time
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import UploadFile
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -343,6 +344,7 @@ class PersonRecord(Account):
     year: int | None
     roll_number: str | None
     department: str
+    photo: UUID | None
     erase_on: date | None = Field(description="When a departed student's study data is deleted")
     erased_on: date | None
 
@@ -602,6 +604,7 @@ class Profile(BaseModel):
     name: str
     course: str
     avatar: str
+    photo: UUID | None = Field(None, description="Shown in place of the avatar")
     daily_limit: int
     notice_seen: bool = Field(description="Whether they read what faculty can see")
 
@@ -636,6 +639,7 @@ class LeaderboardRow(BaseModel):
     me: bool
     name: str
     avatar: str
+    photo: UUID | None = Field(None, description="Shown in place of the avatar")
     place: int | None = Field(description="Null until the student joins")
     points: int
     quizzes: int | None = Field(description="What the points are made of, only for the student")

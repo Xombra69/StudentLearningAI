@@ -42,7 +42,8 @@ def test_the_notice_is_read_once(api, sid):
 
 def test_profile(api, sid):
     assert ok(api.get("/me")) == {"id": sid, "name": "Test", "course": "BSc",
-                                  "avatar": "fox", "daily_limit": 120, "notice_seen": False}
+                                  "avatar": "fox", "daily_limit": 120, "notice_seen": False,
+                                  "photo": None}
     changed = ok(api.patch("/me", json={"daily_limit": 90, "avatar": "owl"}))
     assert (changed["daily_limit"], changed["avatar"]) == (90, "owl")
     for bad in ({"daily_limit": 5}, {"daily_limit": 999}, {"avatar": "dragon"}, {"id": 2}):

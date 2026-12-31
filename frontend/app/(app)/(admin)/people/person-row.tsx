@@ -3,6 +3,7 @@
 import { useState, type SyntheticEvent } from "react";
 import admin from "@/components/admin.module.css";
 import Confirm from "@/components/confirm";
+import Picture from "@/components/picture";
 import { Row } from "@/components/row";
 import ui from "@/components/ui.module.css";
 import type { Person } from "@/lib/api";
@@ -137,6 +138,44 @@ export function PersonRow({ person }: { person: Person }) {
   );
 }
 
+/** The student chose this photo, and classmates may see it. */
+function Photo({ person, onChange }: Props) {
+  const { request } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  return (
+    <section className={ui.card} aria-label="Photo">
+      <h2>Photo</h2>
+      <div className={ui.row}>
+        <span className={admin.photo}>
+          <Picture avatar="" photo={person.photo} />
+        </span>
+        <Confirm
+          label="Remove photo"
+          question={`The photo of ${person.name} will be deleted. They can choose a new one.`}
+          yes="Remove"
+          busy={busy}
+          onYes={async () => {
+            setBusy(true);
+            setProblem("");
+            try {
+              onChange(await request<Person>(`/admin/people/${person.id}/photo`, "DELETE"));
+            } catch (failed) {
+              setProblem(explain(failed));
+              setBusy(false);
+            }
+          }}
+        />
+      </div>
+      {problem && (
+        <p role="alert" className={ui.problem}>
+          {problem}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** Everything about one person. */
 export function PersonPage({ person, onChange }: Props) {
   return (
@@ -144,6 +183,7 @@ export function PersonPage({ person, onChange }: Props) {
       <h1 className={ui.title}>{person.name}</h1>
       <p className={ui.lead}>{about(person)}</p>
       <Badges person={person} />
+      {person.photo && <Photo person={person} onChange={onChange} />}
       {person.erase_on && <p className={ui.small}>Study data will be deleted on {dateOf(person.erase_on)}</p>}
       {person.erased_on && <p className={ui.small}>Study data was deleted on {dateOf(person.erased_on)}</p>}
       <section className={ui.card} aria-label={`Details of ${person.name}`}>

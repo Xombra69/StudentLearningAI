@@ -1,19 +1,52 @@
 "use client";
 
 import { useState } from "react";
+import Picture from "@/components/picture";
 import { Problem } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { Leaderboards } from "@/lib/api";
-import { AVATARS } from "@/lib/avatars";
 import { plural } from "@/lib/dates";
 import { explain, useSession } from "@/lib/session";
-import { useLoad } from "@/lib/use-load";
+import { useLoad, useNewPicture } from "@/lib/use-load";
 import styles from "./leaderboard.module.css";
 
-const MEDALS: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
+type Row = Leaderboards["boards"][number]["rows"][number];
+
+const STEPS: Record<number, string> = { 1: styles.first, 2: styles.second, 3: styles.third };
+
+/** The first three, with the winner in the middle. Those who share a place stand equally high. */
+function Podium({ rows }: { rows: Row[] }) {
+  return (
+    <ol className={styles.podium} aria-label="The first three">
+      {rows.map((row, index) => (
+        <li key={index} className={STEPS[row.place!]}>
+          <span aria-hidden="true" className={styles.crown}>
+            {row.place === 1 && "👑"}
+          </span>
+          <span aria-hidden="true" className={styles.face}>
+            <Picture avatar={row.avatar} photo={row.photo} />
+          </span>
+          <span className={styles.who}>
+            {row.name}
+            {row.me && " (you)"}
+          </span>
+          <span className={styles.step}>
+            <strong>
+              <span className={styles.hidden}>Place </span>
+              {row.place}
+            </strong>
+            {plural(row.points, "point")}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 function Board({ board, joined }: { board: Leaderboards["boards"][number]; joined: boolean }) {
   const { mine } = board;
+  const winners = board.rows.filter((row) => row.points > 0 && row.place! <= 3).slice(0, 3);
+  const others = board.rows.slice(winners.length);
   return (
     <section className={ui.card} aria-label={board.name}>
       <h2>{board.name}</h2>
@@ -21,21 +54,17 @@ function Board({ board, joined }: { board: Leaderboards["boards"][number]; joine
         You have {plural(mine.points, "point")}: {mine.quizzes} from class quizzes, {mine.work} from
         assignments, {mine.streak} from your streak.
       </p>
-      {joined && (
+      {joined && winners.length > 0 && <Podium rows={winners} />}
+      {joined && others.length > 0 && (
         <ol className={styles.rows}>
-          {board.rows.map((row, index) => (
+          {others.map((row, index) => (
             <li key={index} className={row.me ? styles.me : undefined}>
               <span className={styles.place}>
-                {row.points > 0 && MEDALS[row.place!] ? (
-                  <span role="img" aria-label={`Place ${row.place}`}>
-                    {MEDALS[row.place!]}
-                  </span>
-                ) : (
-                  row.place
-                )}
+                <span className={styles.hidden}>Place </span>
+                {row.place}
               </span>
               <span aria-hidden="true" className={styles.picture}>
-                {AVATARS[row.avatar]?.picture}
+                <Picture avatar={row.avatar} photo={row.photo} />
               </span>
               <span className={styles.name}>
                 {row.name}
@@ -54,6 +83,7 @@ function Board({ board, joined }: { board: Leaderboards["boards"][number]; joine
 export default function Leaderboard() {
   const { request } = useSession();
   const { data, error, reload, update } = useLoad<Leaderboards>("/leaderboards");
+  useNewPicture(reload);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 

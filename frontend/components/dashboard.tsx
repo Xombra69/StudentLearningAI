@@ -23,7 +23,7 @@ export function DashboardPage({ children, aside }: { children: ReactNode; aside:
 }
 
 /** Says hello. A fact without a value is still loading. */
-export function Banner({ picture, facts }: { picture?: string; facts: [string, ReactNode][] }) {
+export function Banner({ picture, facts }: { picture?: ReactNode; facts: [string, ReactNode][] }) {
   const { account } = useSession();
   const now = new Date();
   return (

@@ -4,13 +4,13 @@ import Link from "next/link";
 import Calendar, { type DayMark } from "@/components/calendar";
 import { Banner, DashboardPage, Ring, Rings } from "@/components/dashboard";
 import styles from "@/components/dashboard.module.css";
+import Picture from "@/components/picture";
 import { Row, Rows } from "@/components/row";
 import { Problem, Stats } from "@/components/ui";
 import ui from "@/components/ui.module.css";
 import type { DashboardNumbers, MyCourse, Notifications, Profile } from "@/lib/api";
-import { AVATARS } from "@/lib/avatars";
 import { attendancePercent, dayAndTime, dayName, plural, timeOf } from "@/lib/dates";
-import { useLoad } from "@/lib/use-load";
+import { useLoad, useNewPicture } from "@/lib/use-load";
 
 type Task = { key: string; kind: "Quiz" | "Assignment"; title: string; course: string; due: string | null; href: string };
 
@@ -193,7 +193,8 @@ function Streak({ streak, best_streak }: DashboardNumbers) {
 export default function Dashboard() {
   const { data: courses, error, reload } = useLoad<MyCourse[]>("/my-courses", 60);
   const { data: numbers } = useLoad<DashboardNumbers>("/dashboard", 60);
-  const { data: me } = useLoad<Profile>("/me", 60);
+  const { data: me, reload: reloadMe } = useLoad<Profile>("/me", 60);
+  useNewPicture(reloadMe);
   const tasks = courses ? tasksOf(courses) : [];
   const marks = new Map<string, DayMark>(
     numbers?.attendance.map(({ day, attended, held }) => [
@@ -216,7 +217,7 @@ export default function Dashboard() {
       }
     >
       <Banner
-        picture={me ? AVATARS[me.avatar]?.picture : undefined}
+        picture={me ? <Picture avatar={me.avatar} photo={me.photo} /> : undefined}
         facts={[
           ["Roll number", numbers && (numbers.roll_number || "Not set")],
           ["Course", me && (me.course || "Not set")],

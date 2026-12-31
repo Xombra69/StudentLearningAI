@@ -7,6 +7,7 @@ from psycopg.errors import CheckViolation, UniqueViolation
 from app import firebase
 from app.core.errors import NotFound, RuleError
 from app.database import db
+from app.services import photos
 
 log = logging.getLogger("uvicorn.error")
 PROFILES = {"student": "student_profiles", "faculty": "faculty_profiles"}
@@ -15,6 +16,7 @@ INDIA_DATE = "(({}) AT TIME ZONE interval '5 hours 30 minutes')::date"
 PERSON = ("SELECT * FROM (SELECT u.id, u.name, u.email, u.role, u.active, "
           "u.firebase_uid IS NOT NULL AS can_sign_in, coalesce(s.programme, '') AS programme, "
           "s.year, s.roll_number, coalesce(f.department, '') AS department, "
+          "(SELECT o.id FROM app.profile_photos o WHERE o.student_id = u.id) AS photo, "
           f"CASE WHEN u.role = 'student' AND u.erased_at IS NULL THEN "
           f"{INDIA_DATE.format('u.deactivated_at + app.keep_private_study()')} END AS erase_on, "
           f"{INDIA_DATE.format('u.erased_at')} AS erased_on FROM app.users u "
@@ -40,6 +42,13 @@ def _person(conn, person_id):
     if person is None:
         raise NotFound("Person")
     return person
+
+
+def remove_photo(admin_id, person_id):
+    with db.get_connection(admin_id) as conn:
+        _person(conn, person_id)
+        photos.remove(admin_id, person_id)
+        return _person(conn, person_id)
 
 
 def _uid(conn, person_id):

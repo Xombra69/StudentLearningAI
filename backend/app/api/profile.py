@@ -1,9 +1,11 @@
-from fastapi import APIRouter
+from typing import Annotated
 
-from app.core.identity import Student
+from fastapi import APIRouter, File, Response, UploadFile
+
+from app.core.identity import Person, Student
 from app.database import db
 from app.schemas import Dashboard, LeaderboardChoice, Leaderboards, Profile, ProfileUpdate, Today
-from app.services import leaderboards, planner, profiles, progress
+from app.services import leaderboards, photos, planner, profiles, progress
 
 router = APIRouter(tags=["Profile and today"])
 
@@ -24,9 +26,24 @@ def change_profile(student: Student, change: ProfileUpdate):
         db.set_daily_limit(student["id"], change.daily_limit)
     if change.avatar is not None:
         db.set_avatar(student["id"], change.avatar)
+        photos.remove(student["id"], student["id"])
     if change.notice_seen:
         db.set_notice_seen(student["id"])
     return as_profile(db.get_student(student["id"]))
+
+
+@router.put("/me/photo", response_model=Profile)
+def use_photo(student: Student, file: Annotated[UploadFile, File()]):
+    """A JPEG of at most 100 KB and 512 pixels. It replaces the one before."""
+    photos.save(student["id"], file.file.read(photos.LARGEST + 1))
+    return as_profile(db.get_student(student["id"]))
+
+
+@router.get("/photos/{photo_id}", response_class=Response)
+def read_photo(person: Person, photo_id: str):
+    """For the student, administrators, and classmates on a leaderboard they both joined."""
+    return Response(photos.read(person["id"], photo_id), media_type="image/jpeg",
+                    headers={"Content-Disposition": "attachment"})
 
 
 @router.get("/today", response_model=Today)

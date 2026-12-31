@@ -5,8 +5,10 @@ import type { Account, Profile } from "@/lib/api";
 import { AVATARS } from "@/lib/avatars";
 import { explain, leave, useSession } from "@/lib/session";
 import { setTheme, useTheme, type Theme } from "@/lib/theme";
-import { useLoad } from "@/lib/use-load";
+import { square } from "@/lib/photos";
+import { pictureChanged, useLoad } from "@/lib/use-load";
 import Dropdown from "./dropdown";
+import Picture from "./picture";
 import PrivacyNotice from "./privacy-notice";
 import { Problem } from "./ui";
 import ui from "./ui.module.css";
@@ -22,15 +24,28 @@ function StudentSettings({ me, onSaved }: { me: Profile; onSaved: (me: Profile) 
   const { request } = useSession();
   const [message, setMessage] = useState({ ok: true, text: "" });
 
-  async function save(change: Partial<Profile>) {
+  async function save(send: () => Promise<Profile>) {
     setMessage({ ok: true, text: "" });
     try {
-      onSaved(await request<Profile>("/me", "PATCH", change));
+      onSaved(await send());
+      pictureChanged();
       setMessage({ ok: true, text: "Saved." });
     } catch (problem) {
       onSaved(me);
       setMessage({ ok: false, text: explain(problem) });
     }
+  }
+
+  async function choose(file: File) {
+    setMessage({ ok: true, text: "Saving your photo…" });
+    const small = await square(file);
+    if (!small) {
+      setMessage({ ok: false, text: "This file cannot be opened as a photo. Choose a JPG or PNG." });
+      return;
+    }
+    const form = new FormData();
+    form.append("file", small);
+    await save(() => request<Profile>("/me/photo", "PUT", form));
   }
 
   return (
@@ -43,16 +58,40 @@ function StudentSettings({ me, onSaved }: { me: Profile; onSaved: (me: Profile) 
                 type="radio"
                 name="avatar"
                 aria-label={avatar.name}
-                checked={me.avatar === id}
+                checked={!me.photo && me.avatar === id}
                 onChange={() => {
-                  onSaved({ ...me, avatar: id }); // at once, and back again if it cannot be saved
-                  save({ avatar: id });
+                  onSaved({ ...me, avatar: id, photo: null }); // at once, and back again if it cannot be saved
+                  save(() => request<Profile>("/me", "PATCH", { avatar: id }));
                 }}
               />
               <span aria-hidden="true">{avatar.picture}</span>
             </label>
           ))}
+          <label title="Your own photo" className={me.photo ? styles.chosen : undefined}>
+            <input
+              type="file"
+              accept="image/*"
+              aria-label={me.photo ? "Change your photo" : "Use your own photo"}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = ""; // so that the same photo can be chosen again
+                if (file) choose(file);
+              }}
+            />
+            {me.photo ? (
+              <Picture avatar={me.avatar} photo={me.photo} />
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true" className={styles.camera}>
+                <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                <circle cx="12" cy="13" r="3.5" />
+              </svg>
+            )}
+          </label>
         </fieldset>
+        <p className={styles.hint}>
+          Click the {me.photo ? "photo to change it" : "camera to use your own photo"}. Classmates see your
+          picture only on a leaderboard you joined. Administrators can see your photo.
+        </p>
         <p role={message.ok ? "status" : "alert"} className={message.ok ? ui.success : ui.problem}>
           {message.text}
         </p>
@@ -69,7 +108,7 @@ function Bubble({
 }: {
   account: Account;
   path: string;
-  picture?: string;
+  picture?: ReactNode;
   course?: string;
   children?: ReactNode;
 }) {
@@ -133,7 +172,7 @@ function StudentBubble({ account, path }: { account: Account; path: string }) {
       <Bubble
         account={account}
         path={path}
-        picture={data ? AVATARS[data.avatar]?.picture : undefined}
+        picture={data ? <Picture avatar={data.avatar} photo={data.photo} /> : undefined}
         course={data?.course}
       >
         {data ? (
