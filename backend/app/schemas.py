@@ -228,18 +228,29 @@ class HandInEntry(Request):
     feedback: str = Field("", max_length=2000)
 
 
+Place = Annotated[float, Field(ge=0, le=1)]
+
+
 class Annotation(Request):
-    """A mark on a page. x and y go from 0 to 1, from the top left corner."""
+    """A mark on a page. x and y go from 0 to 1, from the top left corner. A line of the pen has
+    points, and starts at x and y."""
     page: int = Field(ge=0, lt=1000)
-    x: float = Field(ge=0, le=1)
-    y: float = Field(ge=0, le=1)
-    kind: Literal["tick", "cross", "note"]
+    x: Place
+    y: Place
+    kind: Literal["tick", "cross", "note", "pen"]
     text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+    points: list[tuple[Place, Place]] = Field([], max_length=500)
+
+    @model_validator(mode="after")
+    def only_the_pen_has_points(self):
+        if (len(self.points) >= 2) != (self.kind == "pen") or len(self.points) == 1:
+            raise ValueError("A line needs two points or more, and other marks have none")
+        return self
 
 
 class MarkedFile(Request):
     id: str
-    annotations: list[Annotation] = Field(max_length=300)
+    annotations: list[Annotation] = Field(max_length=1000)
 
 
 class Grade(Request):

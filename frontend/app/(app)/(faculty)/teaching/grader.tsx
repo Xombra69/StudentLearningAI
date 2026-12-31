@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
-import FilePages from "@/components/file-pages";
+import FilePages, { type Place } from "@/components/file-pages";
 import ui from "@/components/ui.module.css";
 import type { Annotation, HandInRegister, StudentHandIn, TaughtAssignment } from "@/lib/api";
 import { dayAndTime } from "@/lib/dates";
@@ -13,9 +13,11 @@ const TOOLS = [
   { kind: "tick", name: "✓ Tick" },
   { kind: "cross", name: "✗ Cross" },
   { kind: "note", name: "Note" },
+  { kind: "pen", name: "Pen" },
 ] as const;
 const ZOOMS = [100, 150, 200, 300]; // percent
-const MOST_MARKS = 300; // on one file
+const MOST_MARKS = 1000; // on one file
+const MOST_BYTES = 800_000; // of all marks together. The server takes 1 MB
 
 type Marks = Record<string, Annotation[]>; // by file
 
@@ -38,6 +40,7 @@ export default function Grader({ assignment, student, hasNext, onSaved, onNext, 
     Object.fromEntries(files.map((file) => [file.id, file.annotations ?? []])),
   );
   const [tool, setTool] = useState<Annotation["kind"]>("tick");
+  const [added, setAdded] = useState<{ file: string; mark: Annotation }[]>([]); // for Undo
   const [note, setNote] = useState("");
   const [zoom, setZoom] = useState(0);
   const [handedIn, setHandedIn] = useState(files.length > 0 || student.handed_in !== false);
@@ -61,15 +64,22 @@ export default function Grader({ assignment, student, hasNext, onSaved, onNext, 
     setMessage({ ok: true, text: "" });
   }
 
-  function add(file: string, place: Pick<Annotation, "page" | "x" | "y">) {
+  function add(file: string, place: Place) {
     if (tool === "note" && !note.trim()) {
       return setMessage({ ok: false, text: "Type the note first, then click where it belongs." });
     }
-    if (marked[file].length >= MOST_MARKS) {
-      return setMessage({ ok: false, text: "There is no room for more marks on this file." });
-    }
     const mark = { ...place, kind: tool, text: tool === "note" ? note.trim() : "" };
+    const size = new Blob([JSON.stringify(marked), JSON.stringify(mark)]).size;
+    if (marked[file].length >= MOST_MARKS || size > MOST_BYTES) {
+      return setMessage({ ok: false, text: "There is no room for more marks on this work." });
+    }
     edit(() => setMarked((old) => ({ ...old, [file]: [...old[file], mark] })));
+    setAdded((old) => [...old, { file, mark }]);
+  }
+
+  function remove(file: string, mark: Annotation) {
+    edit(() => setMarked((old) => ({ ...old, [file]: old[file].filter((m) => m !== mark) })));
+    setAdded((old) => old.filter((one) => one.mark !== mark));
   }
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
@@ -139,9 +149,8 @@ export default function Grader({ assignment, student, hasNext, onSaved, onNext, 
                 file={file}
                 marks={marked[file.id]}
                 onAdd={(place) => add(file.id, place)}
-                onRemove={(mark) =>
-                  edit(() => setMarked((old) => ({ ...old, [file.id]: old[file.id].filter((m) => m !== mark) })))
-                }
+                pen={tool === "pen"}
+                onRemove={(mark) => remove(file.id, mark)}
               />
             ))}
           </div>
@@ -152,7 +161,7 @@ export default function Grader({ assignment, student, hasNext, onSaved, onNext, 
         {files.length > 0 && (
           <>
             <fieldset className={ui.chips}>
-              <legend>Click on the page to add a</legend>
+              <legend>Mark the page with a</legend>
               {TOOLS.map(({ kind, name }) => (
                 <label key={kind}>
                   <input type="radio" name="tool" checked={tool === kind} onChange={() => setTool(kind)} />
@@ -166,8 +175,19 @@ export default function Grader({ assignment, student, hasNext, onSaved, onNext, 
                 <input value={note} maxLength={300} autoComplete="off" onChange={(event) => setNote(event.target.value)} />
               </label>
             )}
-            <p className={ui.small}>Click a mark to remove it.</p>
+            <p className={ui.small}>
+              {tool === "pen" ? "Hold and draw on the page." : "Click where it belongs."} Click a mark to
+              remove it.
+            </p>
             <div className={ui.row}>
+              <button
+                type="button"
+                className={ui.button}
+                disabled={added.length === 0 || busy}
+                onClick={() => remove(added[added.length - 1].file, added[added.length - 1].mark)}
+              >
+                Undo
+              </button>
               <button type="button" className={ui.button} disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}>
                 Zoom out
               </button>

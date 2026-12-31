@@ -97,14 +97,25 @@ async function openWord(data: Blob): Promise<Opened> {
         page.style.overflow = "hidden";
         holder.append(styles.cloneNode(true), page);
         box.replaceChildren(holder);
-        // Always laid out at the size of the paper and then scaled, so that lines break in the
-        // same places on every screen and marks stay where they were put
-        const width = page.offsetWidth;
-        const fit = () => (holder.style.zoom = String(box.clientWidth / width));
+        // Always laid out at the size of the paper and only then made smaller or larger, so that
+        // lines break in the same places on every screen and marks stay where they were put.
+        // CSS zoom would lay the text out again for each size
+        holder.style.width = "max-content";
+        holder.style.transformOrigin = "0 0";
+        holder.style.textRendering = "geometricPrecision"; // letters are as wide on every screen
+        const fit = () => {
+          const scale = box.clientWidth / page.offsetWidth;
+          holder.style.transform = `scale(${scale})`;
+          box.style.height = `${page.offsetHeight * scale}px`;
+        };
         const watch = new ResizeObserver(fit);
         watch.observe(box);
+        watch.observe(page); // it grows when its pictures appear
         fit();
-        return () => watch.disconnect();
+        return () => {
+          watch.disconnect();
+          box.style.height = "";
+        };
       },
     })),
     close: () => {},

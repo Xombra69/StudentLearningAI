@@ -380,7 +380,14 @@ export type ExamRegister = Exam & { students: StudentMark[] };
 export type HandInFile = { id: string; name: string; kind: "jpg" | "png" | "pdf" | "docx"; size: number };
 
 /** A mark of the teacher on a page. x and y go from 0 to 1, from the top left corner. */
-export type Annotation = { page: number; x: number; y: number; kind: "tick" | "cross" | "note"; text: string };
+export type Annotation = {
+  page: number;
+  x: number;
+  y: number;
+  kind: "tick" | "cross" | "note" | "pen";
+  text: string;
+  points?: [number, number][]; // a line of the pen
+};
 
 export type SubmittedFile = HandInFile & { annotations?: Annotation[] }; // see questions_asked
 

@@ -160,8 +160,11 @@ def test_an_assignment_with_a_wrong_file_is_not_posted(as_, exam, course):  # no
 
 # ---- Marking and more time ----
 
-TICK = {"page": 0, "x": 0.5, "y": 0.25, "kind": "tick", "text": ""}
-NOTE = {"page": 1, "x": 0.1, "y": 0.9, "kind": "note", "text": "Show the steps"}
+TICK = {"page": 0, "x": 0.5, "y": 0.25, "kind": "tick", "text": "", "points": []}
+NOTE = {"page": 1, "x": 0.1, "y": 0.9, "kind": "note", "text": "Show the steps",
+        "points": []}
+LINE = {"page": 0, "x": 0.1, "y": 0.2, "kind": "pen", "text": "",
+        "points": [[0.1, 0.2], [0.15, 0.3], [0.2, 0.2]]}
 
 
 def grade(as_, essay, student, files, who="Teacher", **more):  # noqa: F811
@@ -187,6 +190,14 @@ def test_marks_on_a_file_are_seen_after_publishing(as_, people, essay):  # noqa:
     assert mine(as_("Student", "GET", "/my-courses"))["files"][0]["annotations"] == []
 
 
+def test_lines_of_the_pen(as_, people, essay):  # noqa: F811
+    file = mine(send(as_, essay, ("a.jpg", PHOTO)))["files"][0]["id"]
+    longest = {**LINE, "points": [[0.1234, 0.5678]] * 500}
+    saved = grade(as_, essay, people["Student"], {file: [LINE, TICK, longest]}, published=True)
+    assert saved.status_code == 200, saved.text
+    assert mine(as_("Student", "GET", "/my-courses"))["files"][0]["annotations"] == [LINE, TICK, longest]
+
+
 def test_a_grade_is_saved_completely_or_not_at_all(as_, people, essay):  # noqa: F811
     student = people["Student"]
     file = mine(send(as_, essay, ("a.jpg", PHOTO)))["files"][0]["id"]
@@ -196,7 +207,10 @@ def test_a_grade_is_saved_completely_or_not_at_all(as_, people, essay):  # noqa:
         assert refused.status_code == 409, refused.text
     assert grade(as_, essay, student, {file: [TICK]}, who="Colleague").status_code == 404
     assert grade(as_, essay, student, {file: [TICK]}, who="Student").status_code == 403
-    for wrong in ({"x": 1.1}, {"kind": "star"}, {"text": "a" * 301}):
+    for wrong in ({"x": 1.1}, {"kind": "star"}, {"text": "a" * 301}, {"kind": "pen"},
+                  {"points": [[0, 0]]}, {"points": LINE["points"]},
+                  {"kind": "pen", "points": [[0, 0], [0, 1.1]]},
+                  {"kind": "pen", "points": [[0, 0]] * 501}):
         assert grade(as_, essay, student, {file: [{**TICK, **wrong}]}).status_code == 422
     assert root("SELECT 1 FROM app.file_annotations") == []
     assert root("SELECT marks FROM app.assignment_submissions") == [{"marks": None}]
