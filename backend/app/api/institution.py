@@ -4,10 +4,16 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 
 from app.core.identity import Admin
-from app.schemas import Activity, Overview, RecordId
-from app.services import institution
+from app.schemas import Activity, AdminDashboard, Overview, RecordId
+from app.services import admin_dashboard, institution
 
 router = APIRouter(prefix="/admin", tags=["Institution"])
+
+
+@router.get("/dashboard", response_model=AdminDashboard)
+def read_dashboard(admin: Admin):
+    """The size of the institution, what is missing, and the latest changes."""
+    return admin_dashboard.read(admin["id"])
 
 
 @router.get("/overview", response_model=Overview)

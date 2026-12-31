@@ -15,7 +15,7 @@ export type DayMark = { good: boolean; text: string };
 type Props = {
   marks: Map<string, DayMark>; // coloured days, as "2026-01-06"
   events: Map<string, string[]>; // days with a dot, such as a deadline
-  legend: { good: string; bad?: string; event: string };
+  legend: { good?: string; bad?: string; event: string };
 };
 
 /** One month with attendance, deadlines and exams. */
@@ -71,7 +71,7 @@ export default function Calendar({ marks, events, legend }: Props) {
         })}
       </ol>
       <ul className={styles.legend} aria-label="Colours">
-        <li><i className={styles.present} />{legend.good}</li>
+        {legend.good && <li><i className={styles.present} />{legend.good}</li>}
         {legend.bad && <li><i className={styles.absent} />{legend.bad}</li>}
         <li><i className={styles.dot} />{legend.event}</li>
       </ul>

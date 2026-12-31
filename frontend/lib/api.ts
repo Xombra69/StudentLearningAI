@@ -322,6 +322,25 @@ export type Overview = {
   courses: (GroupTotals & CourseName & { students: number })[];
 };
 
+export type AdminNumbers = {
+  students: number;
+  faculty: number;
+  programmes: number;
+  subjects: number;
+  with_faculty: number;
+  people: number;
+  can_sign_in: number;
+  exam_average: number | null; // null when fewer than 5 students have results
+  support: number | null;
+  missing: {
+    kind: "sign_in" | "faculty" | "students" | "record" | "department";
+    count: number;
+    first: { id: number; name: string }[];
+  }[];
+  changes: ActivityLog["entries"];
+  exams: { day: string; title: string }[];
+};
+
 export type ActivityLog = {
   entries: {
     id: number;

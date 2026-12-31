@@ -44,9 +44,10 @@ const FACULTY_PAGES: Page[] = [
 ];
 
 const ADMIN_PAGES: Page[] = [
+  { href: "/administrator", icon: "subjects", name: "Dashboard" },
   { href: "/overview", icon: "progress", name: "Overview" },
   { href: "/people", icon: "people", name: "People" },
-  { href: "/courses", icon: "subjects", name: "Courses" },
+  { href: "/courses", icon: "study", name: "Courses" },
   ANNOUNCEMENTS,
   { href: "/activity", icon: "notes", name: "Activity" },
 ];

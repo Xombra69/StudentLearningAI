@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useSession } from "@/lib/session";
 
-const FIRST_PAGE = { student: "/dashboard", faculty: "/faculty", admin: "/overview" };
+const FIRST_PAGE = { student: "/dashboard", faculty: "/faculty", admin: "/administrator" };
 
 /** Sends people to the first page of their role. */
 export default function Welcome() {

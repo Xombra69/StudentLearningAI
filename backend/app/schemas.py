@@ -647,6 +647,32 @@ class DayEvent(BaseModel):
     title: str
 
 
+class Named(BaseModel):
+    id: int
+    name: str
+
+
+class Missing(BaseModel):
+    kind: Literal["sign_in", "faculty", "students", "record", "department"]
+    count: int
+    first: list[Named]
+
+
+class AdminDashboard(BaseModel):
+    students: int
+    faculty: int
+    programmes: int
+    subjects: int
+    with_faculty: int = Field(description="Subjects that someone teaches")
+    people: int
+    can_sign_in: int
+    exam_average: float | None = Field(description="Null when fewer than 5 students have results")
+    support: int | None
+    missing: list[Missing]
+    changes: list[ActivityEntry]
+    exams: list[DayEvent]
+
+
 class FacultyDashboard(BaseModel):
     department: str
     subjects: int
